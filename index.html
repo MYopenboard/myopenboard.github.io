@@ -1,0 +1,1859 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fcf7eb">
+  <meta name="description" content="An infinite canvas for drawing, collecting images, and organizing projects.">
+  <title>MYopenboard — Your idea, without borders</title>
+  <link rel="preload" href="./fonts/Caveat-Latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.json">
+  <style>
+    @font-face {
+      font-family: "Caveat";
+      src: url("./fonts/Caveat-LatinExt.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    }
+    @font-face {
+      font-family: "Caveat";
+      src: url("./fonts/Caveat-Latin.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 400 700;
+      font-display: swap;
+      unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+    }
+    :root {
+      color-scheme: light;
+      font-family: "Caveat", cursive;
+      background: #fcf7eb;
+      color: #231b15;
+      font-synthesis: none;
+      --paper: #fffdf8;
+      --panel: #fff2b8;
+      --ink: #231b15;
+      --muted: #6c5c4d;
+      --border: #231b15;
+      --accent: #f5823b;
+      --accent-hover: #e66e25;
+      --sketch-shadow: 3px 4px 0 #231b15;
+      --sketch-shadow-sm: 2px 2px 0 #231b15;
+    }
+    * { box-sizing: border-box; }
+    body::after {
+      content: ""; position: fixed; inset: 0; z-index: 20; pointer-events: none; opacity: .075; mix-blend-mode: multiply;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='paper'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23paper)' opacity='.38'/%3E%3C/svg%3E");
+      background-size: 180px 180px;
+    }
+    body {
+      margin: 0; min-width: 320px; min-height: 100vh; color: var(--ink);
+      background-color: #fcf7eb;
+      background-image:
+        radial-gradient(rgba(35, 27, 21, .09) 1px, transparent 1px),
+        radial-gradient(ellipse at 50% 0%, rgba(245, 130, 59, .12), transparent 52%);
+      background-size: 24px 24px, 100% 100%;
+    }
+    button, input, select { font: inherit; }
+    button {
+      position: relative;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 2px solid var(--ink);
+      border-radius: 13px 16px 11px 15px / 15px 11px 16px 12px;
+      background: var(--paper);
+      color: var(--ink);
+      padding: 8px 14px;
+      cursor: pointer;
+      box-shadow: var(--sketch-shadow-sm);
+      transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
+    }
+    button::after {
+      content: ""; position: absolute; inset: -3px;
+      border: 1.5px solid var(--ink);
+      border-radius: 15px 11px 16px 12px / 11px 15px 12px 16px;
+      opacity: .32; filter: url(#hand-ink); pointer-events: none;
+    }
+    button:hover:not(:disabled) {
+      background: #fff7dc;
+      transform: translate(-1px, -1px) rotate(-.4deg);
+      box-shadow: 3px 4px 0 var(--ink);
+    }
+    button:active:not(:disabled) {
+      transform: translate(1px, 2px);
+      box-shadow: 1px 1px 0 var(--ink);
+    }
+    button:focus-visible, input:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; }
+    button.primary {
+      background: var(--accent); border-color: var(--ink); color: #fffdf8; font-weight: 700;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.icon { width: 40px; height: 40px; padding: 0; font-size: 19px; }
+    .ink-icon { width: 19px; height: 19px; flex-shrink: 0; filter: url(#hand-ink); }
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    #home { width: 100%; max-width: 1900px; padding: clamp(24px, 4vh, 52px) clamp(22px, 5.6vw, 112px) 44px; margin: auto; text-align: center; }
+    .brand { margin: 0 auto 8px; }
+    .brand-logo { display: block; width: clamp(220px, 20vw, 380px); height: auto; margin: 0 auto; border-radius: 28px; filter: drop-shadow(3px 5px 0 rgba(35, 27, 21, .16)); }
+    .hero-kicker {
+      display: inline-block; margin: 0 auto 12px; padding: 4px 14px;
+      background: var(--panel); border: 1.5px solid var(--ink);
+      border-radius: 14px 10px 16px 11px / 10px 15px 11px 14px;
+      box-shadow: 2px 2px 0 rgba(35, 27, 21, .85);
+      color: var(--ink); font: 700 21px/1.1 "Caveat", cursive;
+      letter-spacing: .06em; text-transform: uppercase; transform: rotate(-.5deg);
+    }
+    .wide-title {
+      display: inline-block;
+      font-family: "Caveat", cursive;
+      transform: scaleX(1.06);
+      transform-origin: center;
+      white-space: nowrap;
+    }
+    h1 {
+      position: relative; margin: 0 auto 14px; color: var(--ink);
+      font-size: clamp(32px, 3.4vw, 62px); line-height: 1.12; letter-spacing: .03em;
+      text-decoration: underline wavy var(--accent);
+      text-decoration-thickness: 3px; text-underline-offset: .16em; text-transform: uppercase;
+    }
+    h1.wide-title { max-width: 100%; white-space: normal; transform: none; font-size: clamp(36px, 4.2vw, 62px); line-height: 1.05; letter-spacing: 0; }
+    .intro { max-width: 920px; margin: 0 auto; line-height: 1.55; color: #3e3329; font-size: clamp(18px, 1.35vw, 25px); letter-spacing: .01em; }
+    .connect-card {
+      position: relative; width: 100%; max-width: 1650px; margin: 36px auto 24px; padding: clamp(28px, 3.3vw, 52px);
+      border: 2.5px solid var(--ink);
+      border-radius: 26px 34px 24px 31px / 30px 22px 33px 25px;
+      background: var(--panel);
+      box-shadow: 6px 7px 0 var(--ink);
+    }
+    .connect-card::before {
+      content: ""; position: absolute; inset: 4px -4px -3px 3px;
+      border: 1.5px solid rgba(35, 27, 21, .45);
+      border-radius: 31px 24px 32px 25px / 24px 32px 25px 30px;
+      transform: rotate(-.22deg); filter: url(#hand-ink); pointer-events: none;
+    }
+    .connect-card::after {
+      content: ""; position: absolute; top: -11px; left: 50%; width: 92px; height: 22px;
+      transform: translateX(-50%) rotate(-1.6deg);
+      background: rgba(245, 130, 59, .38);
+      border: 1.5px solid rgba(35, 27, 21, .45);
+      border-radius: 4px 6px 3px 5px;
+      pointer-events: none;
+    }
+    .connect-card strong { display: block; color: var(--ink); font-size: clamp(28px, 3vw, 54px); line-height: 1.15; text-transform: uppercase; }
+    .connect-card strong.wide-title { display: inline-block; }
+    #connection-title { max-width: 100%; white-space: normal; }
+    .connect-card p { max-width: 1050px; margin: 16px auto 28px; color: #44382c; line-height: 1.5; font-size: clamp(17px, 1.35vw, 25px); }
+    #home button {
+      border: 2px solid var(--ink);
+      border-radius: 14px 17px 12px 16px / 16px 12px 17px 13px;
+      background: var(--paper); color: var(--ink);
+      padding: 13px 22px;
+      font: 700 22px/1.1 "Caveat", cursive;
+      box-shadow: var(--sketch-shadow);
+    }
+    #home button:hover:not(:disabled) { background: #fff8e2; transform: translate(-1px, -2px) rotate(-.5deg); box-shadow: 4px 5px 0 var(--ink); }
+    #home button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+    #home button.primary {
+      border: 2.5px solid var(--ink);
+      border-radius: 16px 21px 14px 19px / 18px 14px 20px 15px;
+      padding: 16px 40px;
+      background: var(--accent); color: #fffdf8;
+      box-shadow: 4px 5px 0 var(--ink);
+      font: 700 clamp(26px, 2.4vw, 38px)/1.1 "Caveat", cursive;
+      text-shadow: 1px 1px 0 rgba(35, 27, 21, .35);
+    }
+    #home button.primary:hover:not(:disabled) { background: var(--accent-hover); box-shadow: 5px 7px 0 var(--ink); transform: translate(-1px, -2px) rotate(-.4deg); }
+    #home button.primary:active:not(:disabled) { transform: translate(2px, 3px); box-shadow: 1px 2px 0 var(--ink); }
+    #home button:disabled { opacity: .55; cursor: not-allowed; box-shadow: 1px 2px 0 var(--ink); transform: none; }
+    #home .muted { display: block; max-width: 760px; margin: 16px auto 0; color: var(--muted); font-size: 18px; line-height: 1.4; }
+    .project-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 36px 0 16px; text-align: left; }
+    .project-heading h2 { margin: 0; font-size: 28px; text-transform: uppercase; text-decoration: underline wavy var(--accent); text-underline-offset: 5px; }
+    #project-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; text-align: left; }
+    #home .project-card {
+      display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+      text-align: left; min-height: 98px; padding: 17px;
+      background: var(--paper); border: 2px solid var(--ink);
+      border-radius: 15px 19px 13px 17px / 17px 13px 18px 14px;
+      box-shadow: 3px 4px 0 var(--ink);
+      font: 600 22px/1.2 "Caveat", cursive; text-transform: none;
+    }
+    #home .project-card:hover { background: #fff9e6; border-color: var(--ink); box-shadow: 5px 6px 0 var(--ink); transform: translate(-1px, -2px) rotate(-.6deg); }
+    .project-card strong { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px; font-size: 24px; }
+    .project-card span { font-size: 18px; color: var(--muted); }
+    #empty-projects { padding: 24px; border: 2px dashed var(--ink); border-radius: 16px 12px 18px 14px; background: rgba(255, 253, 248, .75); color: var(--muted); font: 600 22px/1.3 "Caveat", cursive; }
+    .home-foot { max-width: 800px; margin: 28px auto 0; color: var(--muted); font-size: clamp(16px, 1.25vw, 21px); line-height: 1.45; }
+    #home.is-connected { justify-content: flex-start; }
+    #home.is-connected .hero-kicker { margin-bottom: 6px; }
+    #home.is-connected h1 { margin-bottom: 6px; }
+    #home.is-connected .intro { margin-bottom: 0; }
+    #home.is-connected .connect-card { margin-top: 18px; margin-bottom: 18px; padding: clamp(16px, 2.2vh, 26px) clamp(20px, 3vw, 48px); }
+    #home.is-connected .connect-card p { margin: 8px auto 14px; font-size: clamp(15px, 1.15vw, 19px); }
+    #home.is-connected #connect-button { padding: 12px 28px; font-size: clamp(19px, 1.6vw, 25px); }
+    #home.is-connected .project-heading { margin: 10px 0 12px; }
+    #home.is-connected #empty-projects { padding: 14px; }
+    #home.is-connected .home-foot { margin-top: 14px; }
+    #device-notice { display: none; min-height: 100vh; padding: 28px; place-content: center; text-align: center; font: 600 clamp(22px, 4vw, 34px)/1.5 "Caveat", cursive; }
+    #board { position: fixed; inset: 0; display: flex; flex-direction: column; background: #f4f3ef; color: var(--ink); }
+    .toolbar {
+      position: relative; z-index: 2; display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 9px 14px;
+      border-bottom: 2.5px solid var(--ink);
+      background: var(--panel); color: var(--ink);
+      box-shadow: 0 3px 0 rgba(35, 27, 21, .16);
+    }
+    .toolbar::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -4px; height: 3px;
+      border-bottom: 1.5px solid var(--ink); opacity: .35; filter: url(#hand-ink); pointer-events: none;
+    }
+    .toolbar button {
+      border: 2px solid var(--ink); background: var(--paper); color: var(--ink);
+      font: 700 20px/1 "Caveat", cursive;
+      padding: 7px 12px;
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+    .toolbar button.icon { width: 38px; height: 38px; padding: 0; }
+    .toolbar button:hover:not(:disabled) { background: #fff9e6; border-color: var(--ink); }
+    .toolbar .spacer { flex: 1; }
+    #board-title { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 24px; font-weight: 700; }
+    #save-status { min-width: 62px; color: var(--muted); font: 600 17px/1 "Caveat", cursive; text-align: right; }
+    .tool-group { display: flex; align-items: center; gap: 7px; padding-left: 10px; border-left: 2px dashed rgba(35, 27, 21, .35); }
+    .tool-group label { color: var(--ink); font: 700 18px/1 "Caveat", cursive; }
+    .tool-group button.active-tool {
+      background: var(--accent); border-color: var(--ink); color: #fffdf8;
+      box-shadow: 1px 1px 0 var(--ink); transform: translate(1px, 1px);
+    }
+    .tool-group button.active-tool:hover:not(:disabled) {
+      background: #fff9e6; border-color: var(--ink); color: var(--accent);
+    }
+    .tool-group button:disabled { opacity: .42; cursor: default; box-shadow: 1px 1px 0 var(--ink); transform: none; }
+    #canvas-wrap { position: relative; flex: 1; overflow: hidden; touch-action: none; }
+    #canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+    #canvas-wrap.show-brush-cursor #canvas { cursor: none; }
+    #brush-cursor { position: absolute; z-index: 1; display: none; border: 1.5px solid rgba(35, 27, 21, .9); outline: 1px solid rgba(255, 255, 255, .95); border-radius: 50%; pointer-events: none; transform: translate(-50%, -50%); }
+    #canvas-wrap.show-brush-cursor #brush-cursor { display: block; }
+    #canvas-wrap.is-panning #canvas { cursor: grabbing; }
+    #side-dock {
+      position: absolute; left: 14px; top: 50%; transform: translateY(-50%); z-index: 3;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+      padding: 12px 10px;
+      background: var(--panel); border: 2px solid var(--ink);
+      border-radius: 18px 22px 16px 20px / 22px 16px 20px 18px;
+      box-shadow: 4px 5px 0 var(--ink);
+      user-select: none; touch-action: none;
+    }
+    #side-dock::before {
+      content: ""; position: absolute; inset: 3px -3px -3px 3px;
+      border: 1.5px solid rgba(35, 27, 21, .35);
+      border-radius: 20px 16px 22px 18px / 16px 22px 18px 20px;
+      filter: url(#hand-ink); pointer-events: none;
+    }
+    .swatch-strip {
+      display: flex; flex-direction: column; align-items: center; gap: 7px;
+      padding-bottom: 9px; border-bottom: 2px dashed rgba(35, 27, 21, .32);
+      width: 100%;
+    }
+    .swatch-strip.is-disabled { opacity: .42; pointer-events: none; }
+    .swatch-label { font: 700 14px/1 "Caveat", cursive; color: var(--ink); letter-spacing: .02em; }
+    .swatch-row { display: flex; gap: 7px; align-items: center; justify-content: center; }
+    .color-swatch {
+      width: 26px; height: 26px; padding: 0;
+      border: 2px solid var(--ink);
+      border-radius: 54% 46% 49% 51% / 47% 53% 48% 52%;
+      box-shadow: 1px 2px 0 var(--ink);
+      transition: transform .12s ease, box-shadow .12s ease;
+    }
+    .color-swatch::after { display: none; }
+    .color-swatch:hover { transform: scale(1.1) rotate(-4deg); box-shadow: 2px 3px 0 var(--ink); }
+    .color-swatch.active-swatch {
+      transform: scale(1.16);
+      outline: 2.5px solid var(--ink);
+      outline-offset: 2px;
+      box-shadow: 2px 3px 0 var(--ink);
+    }
+    #swatch-color-input {
+      position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none;
+    }
+    .size-bars { display: flex; align-items: flex-end; gap: 10px; }
+    .size-bar-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+    .size-bar-title { font: 700 15px/1 "Caveat", cursive; color: var(--ink); }
+    .size-bar-val { font: 700 14px/1 "Caveat", cursive; color: var(--muted); min-width: 24px; text-align: center; }
+    .vertical-irregular-bar {
+      position: relative; width: 38px; height: 164px; cursor: ns-resize;
+      touch-action: none; outline: none;
+    }
+    .vertical-irregular-bar:focus-visible { outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 10px; }
+    .vertical-irregular-bar svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .bar-thumb {
+      position: absolute; left: 50%; width: 22px; height: 14px;
+      transform: translate(-50%, 50%);
+      background: var(--paper); border: 2px solid var(--ink);
+      border-radius: 11px 9px 12px 8px / 8px 11px 9px 12px;
+      box-shadow: 1px 2px 0 var(--ink);
+      pointer-events: none;
+      transition: transform .08s ease;
+    }
+    .vertical-irregular-bar:active .bar-thumb { transform: translate(-50%, 50%) scale(1.08); }
+    #bookmarks-panel {
+      position: absolute; right: 14px; top: 14px; bottom: 56px; z-index: 4;
+      width: min(300px, calc(100vw - 28px));
+      display: flex; flex-direction: column; gap: 10px; padding: 12px;
+      background: var(--panel); border: 2px solid var(--ink);
+      border-radius: 18px 14px 20px 16px / 14px 20px 16px 18px;
+      box-shadow: 5px 6px 0 var(--ink);
+    }
+    .bm-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 8px; border-bottom: 2px dashed rgba(35, 27, 21, .32); }
+    .bm-header strong { font: 700 22px/1 "Caveat", cursive; }
+    .bm-header-actions { display: flex; gap: 6px; }
+    .bm-mini-btn { padding: 4px 9px; font: 700 17px/1 "Caveat", cursive; }
+    .bm-form {
+      display: flex; flex-direction: column; gap: 7px; padding: 9px;
+      background: var(--paper); border: 1.5px solid var(--ink);
+      border-radius: 12px 10px 14px 11px;
+    }
+    .bm-form-row { display: flex; gap: 6px; align-items: center; }
+    .bm-input, .bm-select {
+      width: 100%; padding: 6px 8px;
+      border: 1.5px solid var(--ink); border-radius: 8px 10px 7px 9px;
+      background: #fffdf8; color: var(--ink);
+      font: 600 17px/1.2 "Caveat", cursive;
+    }
+    .bm-color-pick { width: 34px; height: 32px; padding: 2px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--paper); cursor: pointer; flex-shrink: 0; }
+    #bookmarks-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 2px; }
+    .bm-group { display: flex; flex-direction: column; gap: 5px; }
+    .bm-group-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 4px 6px; font: 700 18px/1.1 "Caveat", cursive;
+      border-bottom: 1.5px dashed rgba(35, 27, 21, .25);
+    }
+    .bm-group-title { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .bm-group-title span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bm-dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--ink); flex-shrink: 0; }
+    .bm-item {
+      display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+      background: var(--paper); border: 1.5px solid var(--ink);
+      border-radius: 11px 13px 10px 12px; box-shadow: 2px 2px 0 var(--ink);
+    }
+    .bm-jump {
+      flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; justify-content: flex-start;
+      padding: 2px 4px; border: 0; background: transparent; box-shadow: none; text-align: left;
+      font: 700 18px/1.15 "Caveat", cursive;
+    }
+    .bm-jump::after { display: none; }
+    .bm-jump:hover:not(:disabled) { background: transparent; transform: none; box-shadow: none; text-decoration: underline wavy var(--accent); }
+    .bm-jump-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bm-jump-name.is-unnamed { color: var(--muted); font-style: italic; }
+    .bm-item-btn { padding: 3px 6px; font: 700 15px/1 "Caveat", cursive; box-shadow: 1px 1px 0 var(--ink); }
+    .bm-empty { padding: 14px 8px; text-align: center; color: var(--muted); font: 600 18px/1.25 "Caveat", cursive; }
+    #bookmark-modal {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5;
+      width: min(320px, calc(100vw - 28px));
+      display: flex; flex-direction: column; gap: 10px; padding: 14px;
+      background: var(--panel); border: 2.5px solid var(--ink);
+      border-radius: 18px 22px 16px 20px / 20px 16px 22px 18px;
+      box-shadow: 6px 7px 0 var(--ink);
+    }
+    #bookmark-modal strong { font: 700 23px/1 "Caveat", cursive; }
+    .bm-align-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .bm-align-btn {
+      flex-direction: column; padding: 7px 4px; gap: 3px;
+      font: 700 15px/1.1 "Caveat", cursive;
+    }
+    .bm-align-btn.active-align { background: var(--accent); color: #fffdf8; }
+    .bm-align-btn.active-align:hover:not(:disabled) { background: #fff7dc; color: var(--accent); }
+    .hint {
+      position: absolute; right: 16px; bottom: 14px; padding: 7px 13px;
+      border: 2px solid var(--ink); border-radius: 11px 14px 9px 12px / 12px 9px 14px 10px;
+      background: var(--panel); color: var(--ink);
+      box-shadow: 3px 3px 0 var(--ink); transform: rotate(-.5deg);
+      font: 600 18px/1.2 "Caveat", cursive; pointer-events: none;
+    }
+    @media (min-width: 701px) and (orientation: landscape) {
+      #home {
+        display: flex; min-height: 100vh; min-height: 100svh; flex-direction: column; justify-content: center;
+        padding: clamp(12px, 2vh, 24px) clamp(22px, 5.6vw, 112px) 14px;
+      }
+      .brand { margin-bottom: 5px; }
+      .brand-logo { width: clamp(150px, 23vh, 260px); border-radius: 0; }
+      .hero-kicker { margin-bottom: 7px; font-size: clamp(17px, 2.2vw, 22px); }
+      h1 { margin-bottom: 8px; font-size: clamp(42px, 5vw, 72px); }
+      .intro { max-width: 920px; font-size: clamp(16px, min(1.25vw, 2.3vh), 22px); line-height: 1.4; }
+      .connect-card { margin: clamp(12px, 2vh, 22px) auto 0; padding: clamp(16px, 2.2vh, 26px) clamp(20px, 3vw, 48px); }
+      .connect-card strong { font-size: clamp(24px, min(2.6vw, 4.2vh), 42px); line-height: 1.1; }
+      .connect-card p { margin: 10px auto 14px; font-size: clamp(15px, min(1.2vw, 2.2vh), 20px); line-height: 1.35; }
+      #home button.primary { padding: 12px 30px; font-size: clamp(24px, min(2.4vw, 4vh), 34px); }
+      #home .muted { margin-top: 9px; font-size: 16px; line-height: 1.35; }
+      .home-foot { margin-top: 12px; font-size: clamp(15px, 1.15vw, 18px); }
+    }
+    @media (max-width: 700px) {
+      #home { padding-top: 24px; }
+      .brand-logo { width: min(260px, 65vw); }
+      .hero-kicker { font-size: 18px; }
+      h1 { font-size: clamp(38px, 10vw, 56px); }
+      .intro { font-size: 18px; }
+      .connect-card { padding: 24px 16px; }
+      #home button { max-width: 100%; padding: 14px 20px; font-size: 26px; }
+      .project-heading { align-items: flex-start; flex-direction: column; }
+      .toolbar { gap: 6px; padding: 8px; flex-wrap: wrap; }
+      #board-title { max-width: 115px; }
+      .tool-group { padding-left: 6px; }
+      #side-dock { left: 8px; padding: 8px 7px; gap: 7px; }
+      .vertical-irregular-bar { height: 124px; width: 34px; }
+      #save-status { display: none; }
+      .hint { font-size: 14px; }
+    }
+    @media (max-width: 1200px) and (orientation: landscape) {
+      .toolbar { flex-wrap: wrap; }
+      .toolbar .spacer { display: none; }
+      #board-title { max-width: 140px; }
+      .vertical-irregular-bar { height: 136px; }
+    }
+    @media (max-width: 1100px) and (orientation: portrait), (max-width: 900px) and (pointer: coarse) {
+      #home, #board { display: none !important; }
+      #device-notice { display: grid; }
+    }
+  </style>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute;overflow:hidden">
+    <filter id="hand-ink" x="-12%" y="-12%" width="124%" height="124%">
+      <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="2" seed="11" result="wobble"></feTurbulence>
+      <feDisplacementMap in="SourceGraphic" in2="wobble" scale="1.8" xChannelSelector="R" yChannelSelector="G"></feDisplacementMap>
+    </filter>
+  </svg>
+  <div id="device-notice">MYopenboard is designed for computers and tablets in landscape orientation. Rotate your tablet, or open the app on a computer.</div>
+  <main id="home">
+    <div class="brand"><img class="brand-logo" src="./logo.png?v=20" alt="MYopenboard logo"></div>
+    <p class="hero-kicker">Infinite canvas · Offline-first · Your files stay yours</p>
+    <h1 class="wide-title">Your idea, without borders.</h1>
+    <p class="intro">An infinite canvas for drawing, collecting images, and organizing your projects.<br>Your data stays in the folder of your choice:<br>no accounts, no servers.</p>
+    <section class="connect-card">
+      <strong id="connection-title" class="wide-title">Select the main folder</strong>
+      <p id="connection-copy">Select a folder within Documents.<br>Project folders will be created here, and the associated data will be saved in them.</p>
+      <button id="connect-button" class="primary">Connect a folder</button>
+      <span id="unsupported-message" class="muted hidden">The File System Access API requires a compatible browser (Chrome or Edge) and a secure origin, such as HTTPS or localhost.</span>
+    </section>
+    <section id="projects-section" class="hidden">
+      <div class="project-heading"><h2 class="wide-title">Your projects</h2><button id="new-project-button">＋ New project</button></div>
+      <div id="project-list"></div>
+      <div id="empty-projects" class="hidden">No projects yet. Create one to get started.</div>
+    </section>
+    <p class="home-foot">MYopenboard saves your projects on your device. To work offline, open the app at least once while online.</p>
+  </main>
+
+  <section id="board" class="hidden" aria-label="Canvas">
+    <header class="toolbar">
+      <button id="back-button" class="icon" title="Back to projects" aria-label="Back to projects">
+        <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 6l-6 6 6 6"/></svg>
+      </button>
+      <strong id="board-title" class="wide-title"></strong>
+      <span id="save-status">Saved</span>
+      <div class="spacer"></div>
+      <div class="tool-group" aria-label="Strumenti">
+        <button id="draw-tool" class="active-tool" aria-pressed="true" title="Pen">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/><path d="M14 6l4 4"/></svg>
+          <span>Pen</span>
+        </button>
+        <button id="highlighter-tool" aria-pressed="false" title="Highlighter">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+          <span>Highlight</span>
+        </button>
+        <button id="line-tool" aria-pressed="false" title="Straight line (hold Shift to snap)">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 20L20 4"/><circle cx="4" cy="20" r="1.6" fill="currentColor"/><circle cx="20" cy="4" r="1.6" fill="currentColor"/></svg>
+          <span>Line</span>
+        </button>
+        <button id="eraser-tool" aria-pressed="false" title="Erase stroke sections and remove touched images">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H7L3 16a2 2 0 0 1 0-2.8l9.9-9.9a2 2 0 0 1 2.8 0l5.4 5.4a2 2 0 0 1 0 2.8L13 19.6"/><path d="M9.5 10.5l5 5"/></svg>
+          <span>Eraser</span>
+        </button>
+        <button id="laser-tool" aria-pressed="false" title="Laser pointer">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>
+          <span>Laser</span>
+        </button>
+        <button id="bookmark-tool" aria-pressed="false" title="Place a bookmark at a canvas point">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4Z"/></svg>
+          <span>Pin</span>
+        </button>
+      </div>
+      <div class="tool-group">
+        <button id="bookmarks-toggle" aria-expanded="false" title="Show bookmarks list">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+          <span>Bookmarks</span>
+        </button>
+      </div>
+      <div class="tool-group">
+        <button id="undo-button" class="icon" title="Undo last stroke" aria-label="Undo last stroke">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        </button>
+        <button id="redo-button" class="icon" title="Redo last undone stroke" aria-label="Redo last undone stroke">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+        </button>
+        <button id="zoom-out" class="icon" title="Zoom out" aria-label="Zoom out">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>
+        </button>
+        <button id="zoom-in" class="icon" title="Zoom in" aria-label="Zoom in">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+        </button>
+        <button id="reset-view" title="Go to sheet center">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+          <span>Center</span>
+        </button>
+        <button id="set-center" title="Set current view as new sheet center" aria-label="Set current view as new sheet center">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          <span>Set center</span>
+        </button>
+      </div>
+    </header>
+    <div id="canvas-wrap">
+      <canvas id="canvas" aria-label="Drawing area"></canvas>
+      <div id="brush-cursor" aria-hidden="true"></div>
+      <aside id="side-dock" aria-label="Tip size and colors">
+        <div id="swatch-strip" class="swatch-strip">
+          <span class="swatch-label">Colors (2× click)</span>
+          <div class="swatch-row">
+            <button type="button" class="color-swatch active-swatch" data-swatch="0" title="Click to select · Double-click to edit color" aria-label="Color 1"></button>
+            <button type="button" class="color-swatch" data-swatch="1" title="Click to select · Double-click to edit color" aria-label="Color 2"></button>
+            <button type="button" class="color-swatch" data-swatch="2" title="Click to select · Double-click to edit color" aria-label="Color 3"></button>
+          </div>
+          <input id="swatch-color-input" type="color" aria-label="Edit selected color">
+        </div>
+        <div class="size-bars">
+          <div class="size-bar-col">
+            <span id="stroke-bar-title" class="size-bar-title">Pen</span>
+            <div id="stroke-size-bar" class="vertical-irregular-bar" role="slider" tabindex="0" aria-label="Tip size" aria-valuemin="1" aria-valuemax="32" aria-valuenow="5">
+              <svg viewBox="0 0 38 164" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <clipPath id="clip-stroke-bar">
+                    <path d="M19,4 C26,4 32,9 30,22 C28,38 33,56 28,76 C24,96 28,118 24,138 C22,151 24,158 19,160 C14,158 15,149 13,136 C10,116 12,94 9,74 C7,54 11,36 9,20 C8,9 12,4 19,4 Z"/>
+                  </clipPath>
+                </defs>
+                <g clip-path="url(#clip-stroke-bar)">
+                  <rect id="stroke-bar-tint" x="0" y="0" width="38" height="164" fill="#1e1915" opacity="0.22"/>
+                  <rect id="stroke-bar-fill" x="0" y="120" width="38" height="44" fill="#1e1915"/>
+                </g>
+                <path d="M19,4 C26,4 32,9 30,22 C28,38 33,56 28,76 C24,96 28,118 24,138 C22,151 24,158 19,160 C14,158 15,149 13,136 C10,116 12,94 9,74 C7,54 11,36 9,20 C8,9 12,4 19,4 Z" fill="none" stroke="#231b15" stroke-width="2.4" stroke-linejoin="round"/>
+              </svg>
+              <div id="stroke-bar-thumb" class="bar-thumb"></div>
+            </div>
+            <span id="stroke-bar-val" class="size-bar-val">5</span>
+          </div>
+          <div class="size-bar-col">
+            <span class="size-bar-title">Eraser</span>
+            <div id="eraser-size-bar" class="vertical-irregular-bar" role="slider" tabindex="0" aria-label="Eraser size" aria-valuemin="4" aria-valuemax="96" aria-valuenow="24">
+              <svg viewBox="0 0 38 164" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <clipPath id="clip-eraser-bar">
+                    <path d="M19,4 C25,5 30,11 29,24 C27,41 31,60 28,80 C25,100 28,120 25,139 C23,152 24,158 19,160 C14,158 15,150 13,137 C11,117 9,97 11,76 C12,56 8,38 10,22 C11,10 14,4 19,4 Z"/>
+                  </clipPath>
+                </defs>
+                <g clip-path="url(#clip-eraser-bar)">
+                  <rect x="0" y="0" width="38" height="164" fill="#f7c8c0" opacity="0.35"/>
+                  <rect id="eraser-bar-fill" x="0" y="110" width="38" height="54" fill="#f29b91"/>
+                </g>
+                <path d="M19,4 C25,5 30,11 29,24 C27,41 31,60 28,80 C25,100 28,120 25,139 C23,152 24,158 19,160 C14,158 15,150 13,137 C11,117 9,97 11,76 C12,56 8,38 10,22 C11,10 14,4 19,4 Z" fill="none" stroke="#231b15" stroke-width="2.4" stroke-linejoin="round"/>
+              </svg>
+              <div id="eraser-bar-thumb" class="bar-thumb"></div>
+            </div>
+            <span id="eraser-bar-val" class="size-bar-val">24</span>
+          </div>
+        </div>
+      </aside>
+      <aside id="bookmarks-panel" class="hidden" aria-label="Bookmarks list">
+        <div class="bm-header">
+          <strong>Bookmarks</strong>
+          <div class="bm-header-actions">
+            <button type="button" id="new-folder-btn" class="bm-mini-btn">＋ Folder</button>
+            <button type="button" id="close-bookmarks-btn" class="bm-mini-btn" aria-label="Close bookmarks">✕</button>
+          </div>
+        </div>
+        <div id="folder-form" class="bm-form hidden">
+          <div class="bm-form-row">
+            <input id="folder-name-input" class="bm-input" type="text" placeholder="Folder name...">
+            <input id="folder-color-input" class="bm-color-pick" type="color" value="#f5823b" aria-label="Folder color">
+          </div>
+          <div class="bm-form-row">
+            <button type="button" id="save-folder-btn" class="bm-mini-btn primary">Save</button>
+            <button type="button" id="cancel-folder-btn" class="bm-mini-btn">Cancel</button>
+          </div>
+        </div>
+        <div id="bookmarks-list"></div>
+      </aside>
+      <div id="bookmark-modal" class="hidden" role="dialog" aria-label="Bookmark options">
+        <strong id="bookmark-modal-title">New bookmark</strong>
+        <div class="bm-align-row">
+          <button type="button" class="bm-align-btn active-align" data-align="top-left" title="V pointing down-right → places point at top-left">
+            <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12"/><path d="M10 18h8v-8"/></svg>
+            <span>Top-Left</span>
+          </button>
+          <button type="button" class="bm-align-btn" data-align="top-center" title="V pointing down → places point at top-center">
+            <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15"/><path d="M6 13l6 6 6-6"/></svg>
+            <span>Top-Center</span>
+          </button>
+          <button type="button" class="bm-align-btn" data-align="top-right" title="V pointing down-left (RTL) → places point at top-right">
+            <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18"/><path d="M14 18H6v-8"/></svg>
+            <span>Top-Right</span>
+          </button>
+        </div>
+        <input id="bm-name-input" class="bm-input" type="text" placeholder="Optional name (leave empty for none)...">
+        <select id="bm-folder-select" class="bm-select" aria-label="Bookmark folder"></select>
+        <div class="bm-form-row">
+          <button type="button" id="bm-save-btn" class="bm-mini-btn primary">Save</button>
+          <button type="button" id="bm-cancel-btn" class="bm-mini-btn">Cancel</button>
+          <button type="button" id="bm-delete-btn" class="bm-mini-btn hidden">Delete</button>
+        </div>
+      </div>
+      <div class="hint">Pen · Highlight · Line · Eraser · Laser · Pin · Space + drag to pan</div>
+    </div>
+  </section>
+  <script>
+    (() => {
+      "use strict";
+      const $ = (selector) => document.querySelector(selector);
+      const home = $("#home"), board = $("#board"), canvas = $("#canvas");
+      const ctx = canvas.getContext("2d");
+      const dbName = "openboard-handles", dbStore = "directories";
+      let rootHandle = null, projectHandle = null, imagesHandle = null;
+      let data = { strokes: [], images: [], bookmarks: [], bookmarkFolders: [] }, camera = { x: 0, y: 0, zoom: 1 };
+      let activeStroke = null, dirty = false, saveTimer = null;
+      let bookmarkModalState = null, editingFolderId = null;
+      let toolMode = "draw";
+      const toolSizes = { draw: 5, highlighter: 24, line: 5, eraser: 24, laser: 8 };
+      const toolSizeRanges = {
+        draw: [1, 32], highlighter: [8, 56], line: [1, 32], eraser: [4, 96], laser: [4, 18]
+      };
+      const defaultPalettes = {
+        pen: ["#1e1915", "#d94826", "#2364aa"],
+        penIndex: 0,
+        highlighter: ["#ffe033", "#ff7eb6", "#7be362"],
+        highlighterIndex: 0
+      };
+      let palettes = (() => {
+        try {
+          const saved = JSON.parse(localStorage.getItem("myopenboard-palettes") || "null");
+          if (saved && Array.isArray(saved.pen) && saved.pen.length === 3 &&
+              Array.isArray(saved.highlighter) && saved.highlighter.length === 3) {
+            return {
+              pen: saved.pen,
+              penIndex: Math.max(0, Math.min(2, Number(saved.penIndex) || 0)),
+              highlighter: saved.highlighter,
+              highlighterIndex: Math.max(0, Math.min(2, Number(saved.highlighterIndex) || 0))
+            };
+          }
+        } catch {}
+        return structuredClone(defaultPalettes);
+      })();
+      let editingSwatch = null;
+      const laserTrails = [];
+      let activeLaserTrail = null, laserAnimFrame = null;
+      let cursorPoint = null, cursorPointerType = null, cursorInside = false;
+      const redoStrokes = [];
+      let spaceDown = false, penActive = false;
+      const pointers = new Map(), imageCache = new Map();
+      const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
+
+      function savePalettes() {
+        try { localStorage.setItem("myopenboard-palettes", JSON.stringify(palettes)); } catch {}
+      }
+      function activePaletteKey() {
+        if (toolMode === "highlighter") return "highlighter";
+        if (toolMode === "draw" || toolMode === "line") return "pen";
+        return null;
+      }
+      function getActiveColor() {
+        if (toolMode === "highlighter") return palettes.highlighter[palettes.highlighterIndex];
+        if (toolMode === "laser") return "#ff2e2e";
+        if (toolMode === "eraser") return "#f29b91";
+        return palettes.pen[palettes.penIndex];
+      }
+      function getStrokeBarMode() {
+        return toolMode === "eraser" || toolMode === "bookmark" ? "draw" : toolMode;
+      }
+      function renderSideDock() {
+        const key = activePaletteKey();
+        const strip = $("#swatch-strip");
+        strip.classList.toggle("is-disabled", !key);
+        const colors = key === "highlighter" ? palettes.highlighter : palettes.pen;
+        const activeIdx = key === "highlighter" ? palettes.highlighterIndex : palettes.penIndex;
+        document.querySelectorAll(".color-swatch").forEach((btn, idx) => {
+          btn.style.background = colors[idx];
+          btn.classList.toggle("active-swatch", Boolean(key) && idx === activeIdx);
+        });
+        const barMode = getStrokeBarMode();
+        const [minS, maxS] = toolSizeRanges[barMode];
+        const size = toolSizes[barMode];
+        const ratio = (size - minS) / (maxS - minS);
+        const barHeight = 164;
+        const fillH = Math.max(8, ratio * (barHeight - 16) + 8);
+        const barColor = barMode === "highlighter"
+          ? palettes.highlighter[palettes.highlighterIndex]
+          : barMode === "laser"
+            ? "#ff2e2e"
+            : palettes.pen[palettes.penIndex];
+        const labels = { draw: "Pen", highlighter: "Mark", line: "Line", laser: "Laser" };
+        $("#stroke-bar-title").textContent = labels[barMode] || "Pen";
+        $("#stroke-bar-val").textContent = String(size);
+        $("#stroke-bar-tint").setAttribute("fill", barColor);
+        $("#stroke-bar-fill").setAttribute("fill", barColor);
+        $("#stroke-bar-fill").setAttribute("y", String(barHeight - fillH));
+        $("#stroke-bar-fill").setAttribute("height", String(fillH));
+        $("#stroke-bar-thumb").style.bottom = (ratio * 84 + 8) + "%";
+        $("#stroke-size-bar").setAttribute("aria-valuemin", String(minS));
+        $("#stroke-size-bar").setAttribute("aria-valuemax", String(maxS));
+        $("#stroke-size-bar").setAttribute("aria-valuenow", String(size));
+
+        const [eMin, eMax] = toolSizeRanges.eraser;
+        const eSize = toolSizes.eraser;
+        const eRatio = (eSize - eMin) / (eMax - eMin);
+        const eFillH = Math.max(8, eRatio * (barHeight - 16) + 8);
+        $("#eraser-bar-val").textContent = String(eSize);
+        $("#eraser-bar-fill").setAttribute("y", String(barHeight - eFillH));
+        $("#eraser-bar-fill").setAttribute("height", String(eFillH));
+        $("#eraser-bar-thumb").style.bottom = (eRatio * 84 + 8) + "%";
+        $("#eraser-size-bar").setAttribute("aria-valuenow", String(eSize));
+      }
+
+      function openDatabase() {
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(dbName, 1);
+          request.onupgradeneeded = () => request.result.createObjectStore(dbStore);
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+      async function storeRoot(handle) {
+        const db = await openDatabase();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(dbStore, "readwrite");
+          tx.objectStore(dbStore).put(handle, "root");
+          tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+      }
+      async function forgetRoot() {
+        const db = await openDatabase();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(dbStore, "readwrite");
+          tx.objectStore(dbStore).delete("root");
+          tx.oncomplete = resolve; tx.onerror = () => reject(tx.error);
+        });
+        db.close();
+      }
+      async function readRoot() {
+        const db = await openDatabase();
+        const handle = await new Promise((resolve, reject) => {
+          const request = db.transaction(dbStore).objectStore(dbStore).get("root");
+          request.onsuccess = () => resolve(request.result || null);
+          request.onerror = () => reject(request.error);
+        });
+        db.close();
+        return handle;
+      }
+      async function hasPermission(handle, request = false) {
+        const options = { mode: "readwrite" };
+        if (await handle.queryPermission(options) === "granted") return true;
+        return request && await handle.requestPermission(options) === "granted";
+      }
+      async function returnToMainScreen() {
+        rootHandle = projectHandle = imagesHandle = null;
+        home.classList.remove("is-connected");
+        $("#connection-title").textContent = "Select the main folder";
+        $("#connection-copy").innerHTML = "Select a folder within Documents.<br>Project folders will be created here, and the associated data will be saved in them.";
+        $("#connect-button").textContent = "Connect a folder";
+        $("#projects-section").classList.add("hidden");
+        $("#project-list").replaceChildren();
+        $("#empty-projects").classList.add("hidden");
+        await forgetRoot();
+      }
+      function showHome() {
+        board.classList.add("hidden"); home.classList.remove("hidden");
+        projectHandle = imagesHandle = null;
+        if (rootHandle) renderProjects().catch((error) => {
+          if (error.name === "NotFoundError") returnToMainScreen().catch(showError);
+          else showError(error);
+        });
+      }
+      function showError(error) {
+        console.error(error);
+        alert("Operation failed: " + (error && error.message ? error.message : error));
+      }
+      async function connectRoot() {
+        try {
+          const picked = await window.showDirectoryPicker({ id: "openboard-root", mode: "readwrite", startIn: "documents" });
+          if (!await hasPermission(picked, true)) throw new Error("Write access to the folder was not granted.");
+          rootHandle = picked;
+          await storeRoot(rootHandle);
+          home.classList.add("is-connected");
+          $("#connection-title").textContent = "Main folder connected";
+          $("#connection-copy").textContent = "Projects will be saved in " + rootHandle.name + ".";
+          $("#connect-button").textContent = "Change folder";
+          await renderProjects();
+        } catch (error) {
+          if (error.name === "NotFoundError") await returnToMainScreen().catch(showError);
+          else if (error.name !== "AbortError") showError(error);
+        }
+      }
+      async function renderProjects() {
+        if (!rootHandle) return;
+        const list = $("#project-list");
+        list.replaceChildren();
+        $("#projects-section").classList.remove("hidden");
+        let count = 0;
+        for await (const [name, handle] of rootHandle.entries()) {
+          if (handle.kind !== "directory" || name === "." || name === "..") continue;
+          count++;
+          const card = document.createElement("button");
+          card.className = "project-card";
+          const title = document.createElement("strong"), subtitle = document.createElement("span");
+          title.textContent = name; subtitle.textContent = "Open canvas";
+          card.append(title, subtitle);
+          card.addEventListener("click", () => openProject(handle, name).catch(showError));
+          list.append(card);
+        }
+        $("#empty-projects").classList.toggle("hidden", count > 0);
+      }
+      async function createProject() {
+        const proposed = prompt("Project folder name:");
+        if (proposed === null) return;
+        const name = proposed.trim();
+        if (!name || name === "." || name === ".." || /[/\\]/.test(name)) {
+          alert("Enter a valid folder name without slashes.");
+          return;
+        }
+        try {
+          const handle = await rootHandle.getDirectoryHandle(name, { create: true });
+          await handle.getDirectoryHandle("images", { create: true });
+          await renderProjects();
+          await openProject(handle, name);
+        } catch (error) { showError(error); }
+      }
+      async function openProject(handle, name) {
+        if (!await hasPermission(rootHandle, true)) throw new Error("Folder access needs to be granted again.");
+        projectHandle = handle;
+        imagesHandle = await projectHandle.getDirectoryHandle("images", { create: true });
+        data = { strokes: [], images: [], bookmarks: [], bookmarkFolders: [] };
+        imageCache.clear();
+        try {
+          const fileHandle = await projectHandle.getFileHandle("data.json");
+          const file = await fileHandle.getFile();
+          const parsed = JSON.parse(await file.text());
+          if (parsed && Array.isArray(parsed.strokes) && Array.isArray(parsed.images)) {
+            const hv = parsed.homeView;
+            data = {
+              strokes: parsed.strokes,
+              images: parsed.images,
+              bookmarks: Array.isArray(parsed.bookmarks) ? parsed.bookmarks : [],
+              bookmarkFolders: Array.isArray(parsed.bookmarkFolders) ? parsed.bookmarkFolders : [],
+              homeView: hv && Number.isFinite(hv.x) && Number.isFinite(hv.y) && Number.isFinite(hv.zoom)
+                ? { x: hv.x, y: hv.y, zoom: hv.zoom }
+                : null
+            };
+          } else throw new Error("The data.json format is invalid.");
+        } catch (error) {
+          if (error.name !== "NotFoundError") throw error;
+          await persist();
+        }
+        let nextOrder = 0, migratedOrder = false;
+        for (const item of [...data.images, ...data.strokes]) {
+          if (!Number.isFinite(item.order)) {
+            item.order = nextOrder;
+            migratedOrder = true;
+          }
+          nextOrder = Math.max(nextOrder, item.order + 1);
+        }
+        redoStrokes.length = 0;
+        setToolMode("draw");
+        updateHistoryControls();
+        camera = data.homeView ? { ...data.homeView } : { x: 0, y: 0, zoom: 1 };
+        $("#board-title").textContent = name;
+        $("#bookmarks-panel").classList.add("hidden");
+        $("#bookmarks-toggle").setAttribute("aria-expanded", "false");
+        closeBookmarkModal();
+        renderBookmarksList();
+        home.classList.add("hidden"); board.classList.remove("hidden");
+        resizeCanvas();
+        await loadProjectImages();
+        if (migratedOrder) scheduleSave();
+        drawScene();
+      }
+      async function loadProjectImages() {
+        for (const item of data.images) {
+          try {
+            const file = await (await imagesHandle.getFileHandle(item.file)).getFile();
+            const url = URL.createObjectURL(file);
+            const image = new Image();
+            image.src = url;
+            await image.decode();
+            imageCache.set(item.id, { image, url });
+          } catch (error) {
+            console.warn("Immagine non disponibile:", item.file, error);
+          }
+        }
+      }
+      async function persist() {
+        if (!projectHandle) return;
+        clearTimeout(saveTimer);
+        const snapshot = JSON.stringify(data);
+        const fileHandle = await projectHandle.getFileHandle("data.json", { create: true });
+        const writable = await fileHandle.createWritable();
+        try { await writable.write(snapshot); await writable.close(); }
+        catch (error) { await writable.abort(); throw error; }
+        if (snapshot === JSON.stringify(data)) {
+          dirty = false;
+          $("#save-status").textContent = "Saved";
+        } else {
+          scheduleSave();
+        }
+      }
+      function scheduleSave() {
+        dirty = true;
+        $("#save-status").textContent = "Changes…";
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => persist().catch(showError), 450);
+      }
+      function resizeCanvas() {
+        if (board.classList.contains("hidden")) return;
+        const rect = canvas.getBoundingClientRect(), ratio = dpr();
+        canvas.width = Math.round(rect.width * ratio);
+        canvas.height = Math.round(rect.height * ratio);
+        drawScene();
+      }
+      function drawScene() {
+        if (!canvas.width || !canvas.height) return;
+        const ratio = dpr(), width = canvas.width / ratio, height = canvas.height / ratio;
+        ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = "#f4f3ef";
+        ctx.fillRect(0, 0, width, height);
+        ctx.save();
+        ctx.setTransform(ratio * camera.zoom, 0, 0, ratio * camera.zoom, ratio * camera.x, ratio * camera.y);
+        drawGrid(width, height);
+        const elements = [
+          ...data.images.map((item) => ({ type: "image", item })),
+          ...data.strokes.map((item) => ({ type: "stroke", item }))
+        ].sort((a, b) => a.item.order - b.item.order);
+        for (const element of elements) {
+          if (element.type === "image") {
+            const cached = imageCache.get(element.item.id);
+            if (cached) ctx.drawImage(cached.image, element.item.x, element.item.y, element.item.width, element.item.height);
+          } else drawStroke(element.item);
+        }
+        if (activeStroke) drawStroke(activeStroke);
+        drawBookmarks();
+        drawLaserTrails();
+        ctx.restore();
+        updateBrushCursor();
+      }
+      function getFolderById(id) {
+        return (data.bookmarkFolders || []).find((f) => f.id === id) || null;
+      }
+      function drawBookmarks() {
+        const bookmarks = data.bookmarks || [];
+        if (!bookmarks.length) return;
+        const s = 1 / camera.zoom;
+        ctx.save();
+        for (const bm of bookmarks) {
+          const folder = bm.folderId ? getFolderById(bm.folderId) : null;
+          const color = folder ? folder.color : "#f5823b";
+          ctx.save();
+          ctx.translate(bm.x, bm.y);
+          ctx.scale(s, s);
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+
+          // Draw hand-drawn V-arrow pointing at (0, 0)
+          const drawV = (strokeColor, width) => {
+            ctx.strokeStyle = strokeColor;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            if (bm.align === "top-center") {
+              ctx.moveTo(-9, -14); ctx.lineTo(0, 0); ctx.lineTo(9, -14);
+            } else if (bm.align === "top-right") {
+              ctx.moveTo(14, -4); ctx.lineTo(0, 0); ctx.lineTo(4, -14);
+            } else {
+              ctx.moveTo(-14, -4); ctx.lineTo(0, 0); ctx.lineTo(-4, -14);
+            }
+            ctx.stroke();
+          };
+          drawV("#231b15", 6.2);
+          drawV(color, 3.2);
+
+          if (bm.name) {
+            ctx.font = '700 16px "Caveat", cursive';
+            const padX = 7;
+            const tw = ctx.measureText(bm.name).width;
+            const bw = tw + padX * 2, bh = 22;
+            const bx = bm.align === "top-right" ? -bw - 8 : bm.align === "top-center" ? -bw / 2 : 8;
+            const by = bm.align === "top-center" ? -42 : -36;
+            ctx.fillStyle = "#fffdf8";
+            ctx.strokeStyle = "#231b15";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = color;
+            ctx.fillRect(bx + 3, by + 4, 4, bh - 8);
+            ctx.fillStyle = "#231b15";
+            ctx.textBaseline = "middle";
+            ctx.fillText(bm.name, bx + padX + 3, by + bh / 2 + 1);
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+      function jumpToBookmark(bm) {
+        const width = canvas.clientWidth || 800;
+        const padX = 52, padY = 52;
+        if (bm.align === "top-center") {
+          camera.x = width / 2 - bm.x * camera.zoom;
+        } else if (bm.align === "top-right") {
+          camera.x = width - padX - bm.x * camera.zoom;
+        } else {
+          camera.x = padX - bm.x * camera.zoom;
+        }
+        camera.y = padY - bm.y * camera.zoom;
+        drawScene();
+      }
+      function populateFolderSelect(selectedId) {
+        const select = $("#bm-folder-select");
+        select.replaceChildren();
+        const freeOpt = document.createElement("option");
+        freeOpt.value = "";
+        freeOpt.textContent = "No folder (Free)";
+        select.appendChild(freeOpt);
+        for (const folder of data.bookmarkFolders || []) {
+          const opt = document.createElement("option");
+          opt.value = folder.id;
+          opt.textContent = folder.name;
+          select.appendChild(opt);
+        }
+        select.value = selectedId || "";
+      }
+      function openBookmarkModal(state) {
+        bookmarkModalState = state;
+        const modal = $("#bookmark-modal");
+        const isEdit = state.mode === "edit";
+        $("#bookmark-modal-title").textContent = isEdit ? "Edit bookmark" : "New bookmark";
+        const align = isEdit ? state.bookmark.align : "top-left";
+        document.querySelectorAll(".bm-align-btn").forEach((btn) => {
+          btn.classList.toggle("active-align", btn.dataset.align === align);
+        });
+        $("#bm-name-input").value = isEdit ? (state.bookmark.name || "") : "";
+        populateFolderSelect(isEdit ? state.bookmark.folderId : "");
+        $("#bm-delete-btn").classList.toggle("hidden", !isEdit);
+        modal.classList.remove("hidden");
+        $("#bm-name-input").focus();
+      }
+      function closeBookmarkModal() {
+        bookmarkModalState = null;
+        $("#bookmark-modal").classList.add("hidden");
+      }
+      function bookmarkArrowSvg(align, color) {
+        const path = align === "top-center"
+          ? '<path d="M12 4v15"/><path d="M6 13l6 6 6-6"/>'
+          : align === "top-right"
+            ? '<path d="M18 6L6 18"/><path d="M14 18H6v-8"/>'
+            : '<path d="M6 6l12 12"/><path d="M10 18h8v-8"/>';
+        return `<svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+      }
+      function renderBookmarksList() {
+        const list = $("#bookmarks-list");
+        if (!list) return;
+        list.replaceChildren();
+        const folders = data.bookmarkFolders || [];
+        const bookmarks = data.bookmarks || [];
+        if (!folders.length && !bookmarks.length) {
+          const empty = document.createElement("div");
+          empty.className = "bm-empty";
+          empty.textContent = "No bookmarks yet. Choose Pin and click anywhere on the canvas.";
+          list.appendChild(empty);
+          return;
+        }
+        const renderItem = (bm, color) => {
+          const row = document.createElement("div");
+          row.className = "bm-item";
+          const jump = document.createElement("button");
+          jump.type = "button";
+          jump.className = "bm-jump";
+          jump.innerHTML = bookmarkArrowSvg(bm.align, color);
+          const nameSpan = document.createElement("span");
+          nameSpan.className = "bm-jump-name" + (bm.name ? "" : " is-unnamed");
+          nameSpan.textContent = bm.name || `(${Math.round(bm.x)}, ${Math.round(bm.y)})`;
+          jump.appendChild(nameSpan);
+          jump.addEventListener("click", () => jumpToBookmark(bm));
+
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "bm-item-btn";
+          editBtn.title = "Edit bookmark";
+          editBtn.textContent = "✎";
+          editBtn.addEventListener("click", () => openBookmarkModal({ mode: "edit", bookmark: bm }));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "bm-item-btn";
+          delBtn.title = "Delete bookmark";
+          delBtn.textContent = "×";
+          delBtn.addEventListener("click", () => {
+            data.bookmarks = data.bookmarks.filter((item) => item.id !== bm.id);
+            renderBookmarksList();
+            drawScene();
+            scheduleSave();
+          });
+
+          row.append(jump, editBtn, delBtn);
+          return row;
+        };
+
+        for (const folder of folders) {
+          const group = document.createElement("div");
+          group.className = "bm-group";
+          const head = document.createElement("div");
+          head.className = "bm-group-head";
+          const title = document.createElement("div");
+          title.className = "bm-group-title";
+          const dot = document.createElement("span");
+          dot.className = "bm-dot";
+          dot.style.background = folder.color;
+          const label = document.createElement("span");
+          label.textContent = folder.name;
+          title.append(dot, label);
+
+          const actions = document.createElement("div");
+          actions.className = "bm-header-actions";
+          const editFolder = document.createElement("button");
+          editFolder.type = "button";
+          editFolder.className = "bm-item-btn";
+          editFolder.title = "Edit folder";
+          editFolder.textContent = "✎";
+          editFolder.addEventListener("click", () => {
+            editingFolderId = folder.id;
+            $("#folder-name-input").value = folder.name;
+            $("#folder-color-input").value = folder.color;
+            $("#folder-form").classList.remove("hidden");
+            $("#folder-name-input").focus();
+          });
+          const delFolder = document.createElement("button");
+          delFolder.type = "button";
+          delFolder.className = "bm-item-btn";
+          delFolder.title = "Delete folder";
+          delFolder.textContent = "×";
+          delFolder.addEventListener("click", () => {
+            data.bookmarkFolders = data.bookmarkFolders.filter((f) => f.id !== folder.id);
+            for (const bm of data.bookmarks) {
+              if (bm.folderId === folder.id) bm.folderId = null;
+            }
+            renderBookmarksList();
+            drawScene();
+            scheduleSave();
+          });
+          actions.append(editFolder, delFolder);
+          head.append(title, actions);
+          group.appendChild(head);
+          const items = bookmarks.filter((bm) => bm.folderId === folder.id);
+          for (const bm of items) group.appendChild(renderItem(bm, folder.color));
+          list.appendChild(group);
+        }
+
+        const freeItems = bookmarks.filter((bm) => !bm.folderId || !getFolderById(bm.folderId));
+        if (freeItems.length) {
+          const group = document.createElement("div");
+          group.className = "bm-group";
+          if (folders.length) {
+            const head = document.createElement("div");
+            head.className = "bm-group-head";
+            head.textContent = "Free";
+            group.appendChild(head);
+          }
+          for (const bm of freeItems) group.appendChild(renderItem(bm, "#f5823b"));
+          list.appendChild(group);
+        }
+      }
+      function drawLaserTrails() {
+        if (!laserTrails.length) return;
+        const now = performance.now(), ttl = 900;
+        let hasLive = false;
+        ctx.save();
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        for (let tIdx = laserTrails.length - 1; tIdx >= 0; tIdx--) {
+          const trail = laserTrails[tIdx];
+          trail.points = trail.points.filter((pt) => now - pt.t < ttl);
+          if (!trail.points.length) {
+            if (trail !== activeLaserTrail) laserTrails.splice(tIdx, 1);
+            continue;
+          }
+          hasLive = true;
+          const pts = trail.points;
+          if (pts.length === 1) {
+            const alpha = Math.max(0, 1 - (now - pts[0].t) / ttl);
+            ctx.globalAlpha = alpha * 0.45;
+            ctx.fillStyle = "#ff2e2e";
+            ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, trail.size * 1.1, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = "#fff5f5";
+            ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, trail.size * 0.45, 0, Math.PI * 2); ctx.fill();
+            continue;
+          }
+          for (let i = 0; i < pts.length - 1; i++) {
+            const a = pts[i], b = pts[i + 1];
+            const life = Math.max(0, 1 - (now - b.t) / ttl);
+            ctx.globalAlpha = life * 0.35;
+            ctx.strokeStyle = "#ff2e2e";
+            ctx.lineWidth = trail.size * (0.6 + 0.8 * life);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.globalAlpha = life * 0.95;
+            ctx.strokeStyle = "#fff5f5";
+            ctx.lineWidth = Math.max(1.5, trail.size * 0.38 * life);
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+        ctx.restore();
+        if (hasLive || activeLaserTrail) scheduleLaserFrame();
+      }
+      function scheduleLaserFrame() {
+        if (laserAnimFrame) return;
+        laserAnimFrame = requestAnimationFrame(() => {
+          laserAnimFrame = null;
+          drawScene();
+        });
+      }
+      function drawGrid(width, height) {
+        const step = 32, left = -camera.x / camera.zoom, top = -camera.y / camera.zoom;
+        const right = left + width / camera.zoom, bottom = top + height / camera.zoom;
+        const startX = Math.floor(left / step) * step, startY = Math.floor(top / step) * step;
+        ctx.fillStyle = "#d9d8d2";
+        for (let x = startX; x <= right; x += step) {
+          for (let y = startY; y <= bottom; y += step) {
+            ctx.beginPath(); ctx.arc(x, y, 0.8 / camera.zoom, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+      function drawStroke(stroke) {
+        const points = stroke.points;
+        if (!points || !points.length) return;
+        ctx.save();
+        if (stroke.tool === "highlighter") ctx.globalAlpha = stroke.alpha ?? 0.34;
+        ctx.strokeStyle = stroke.color;
+        ctx.fillStyle = stroke.color;
+        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        const base = stroke.size;
+        if (stroke.tool === "line" && points.length >= 2) {
+          ctx.lineWidth = base * 0.65;
+          ctx.beginPath();
+          ctx.moveTo(points[0].x, points[0].y);
+          ctx.lineTo(points[1].x, points[1].y);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+        if (points.length === 1) {
+          const r = stroke.tool === "highlighter" ? base / 2 : base * points[0].p / 2;
+          ctx.beginPath();
+          ctx.arc(points[0].x, points[0].y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          return;
+        }
+        for (let i = 0; i < points.length - 1; i++) {
+          const a = points[i], b = points[i + 1];
+          const next = points[i + 2] || b;
+          const midX = (b.x + next.x) / 2, midY = (b.y + next.y) / 2;
+          ctx.lineWidth = stroke.tool === "highlighter" ? base : base * ((a.p + b.p) / 2);
+          ctx.beginPath(); ctx.moveTo(a.x, a.y);
+          if (i === points.length - 2) ctx.lineTo(b.x, b.y);
+          else ctx.quadraticCurveTo(b.x, b.y, midX, midY);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      function localPoint(event) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      }
+      function updateBrushCursor(event) {
+        const cursor = $("#brush-cursor"), wrap = $("#canvas-wrap");
+        if (event) {
+          cursorPoint = localPoint(event);
+          cursorPointerType = event.pointerType;
+          cursorInside = cursorPoint.x >= 0 && cursorPoint.y >= 0 &&
+            cursorPoint.x <= canvas.clientWidth && cursorPoint.y <= canvas.clientHeight;
+        }
+        if (!cursorInside || !cursorPoint || cursorPointerType === "touch" ||
+            toolMode === "bookmark" ||
+            [...pointers.values()].some((pointer) => pointer.pan)) {
+          wrap.classList.remove("show-brush-cursor");
+          return;
+        }
+        const size = toolSizes[toolMode] || 5;
+        const diameter = Math.max(4, toolMode === "eraser" ? size : size * camera.zoom);
+        cursor.style.width = diameter + "px";
+        cursor.style.height = diameter + "px";
+        cursor.style.left = cursorPoint.x + "px";
+        cursor.style.top = cursorPoint.y + "px";
+        cursor.style.background = toolMode === "laser"
+          ? "rgba(255, 46, 46, 0.72)"
+          : toolMode === "highlighter"
+            ? getActiveColor() + "55"
+            : "transparent";
+        cursor.style.borderColor = toolMode === "laser" ? "#ff2e2e" : "rgba(35, 27, 21, .9)";
+        wrap.classList.add("show-brush-cursor");
+      }
+      function worldPoint(point) {
+        return { x: (point.x - camera.x) / camera.zoom, y: (point.y - camera.y) / camera.zoom };
+      }
+      function zoomAt(factor, point) {
+        const old = camera.zoom;
+        camera.zoom = Math.max(0.15, Math.min(5, old * factor));
+        camera.x = point.x - (point.x - camera.x) * camera.zoom / old;
+        camera.y = point.y - (point.y - camera.y) * camera.zoom / old;
+        drawScene();
+      }
+      function beginStroke(event) {
+        const point = worldPoint(localPoint(event));
+        const pressure = event.pointerType === "pen" ? (event.pressure || 0.5) : 0.5;
+        if (toolMode === "line") {
+          activeStroke = {
+            tool: "line",
+            color: getActiveColor(),
+            size: toolSizes.line,
+            order: nextLayerOrder(),
+            points: [{ ...point, p: 0.65 }, { ...point, p: 0.65 }]
+          };
+        } else {
+          activeStroke = {
+            tool: toolMode,
+            color: getActiveColor(),
+            alpha: toolMode === "highlighter" ? 0.34 : 1,
+            size: toolSizes[toolMode],
+            order: nextLayerOrder(),
+            points: [{ ...point, p: Math.max(0.08, pressure) }]
+          };
+        }
+        canvas.setPointerCapture(event.pointerId);
+      }
+      function nextLayerOrder() {
+        return Math.max(-1, ...data.images.map((item) => item.order ?? -1), ...data.strokes.map((item) => item.order ?? -1)) + 1;
+      }
+      function setToolMode(mode) {
+        toolMode = mode;
+        for (const name of ["draw", "highlighter", "line", "eraser", "laser", "bookmark"]) {
+          const button = $("#" + name + "-tool");
+          if (!button) continue;
+          const active = name === mode;
+          button.classList.toggle("active-tool", active);
+          button.setAttribute("aria-pressed", String(active));
+        }
+        renderSideDock();
+        drawScene();
+      }
+      function updateHistoryControls() {
+        $("#undo-button").disabled = data.strokes.length === 0;
+        $("#redo-button").disabled = redoStrokes.length === 0;
+      }
+      function undoStroke() {
+        const stroke = data.strokes.pop();
+        if (!stroke) return;
+        redoStrokes.push(stroke);
+        updateHistoryControls();
+        drawScene();
+        scheduleSave();
+      }
+      function redoStroke() {
+        const stroke = redoStrokes.pop();
+        if (!stroke) return;
+        data.strokes.push(stroke);
+        updateHistoryControls();
+        drawScene();
+        scheduleSave();
+      }
+      function pointSegmentDistance(point, start, end) {
+        const dx = end.x - start.x, dy = end.y - start.y;
+        const lengthSquared = dx * dx + dy * dy;
+        if (!lengthSquared) return Math.hypot(point.x - start.x, point.y - start.y);
+        const t = Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared));
+        return Math.hypot(point.x - (start.x + t * dx), point.y - (start.y + t * dy));
+      }
+      function eraseAt(screenPoint) {
+        const point = worldPoint(screenPoint);
+        const radius = toolSizes.eraser / (2 * camera.zoom);
+        const oldImageCount = data.images.length;
+        let erasedStroke = false;
+        const remainingStrokes = [];
+        for (const stroke of data.strokes) {
+          const points = stroke.points || [];
+          if (points.length === 1) {
+            const pointRadius = radius + stroke.size * (points[0].p || 0.5) / 2;
+            if (Math.hypot(point.x - points[0].x, point.y - points[0].y) <= pointRadius) erasedStroke = true;
+            else remainingStrokes.push(stroke);
+            continue;
+          }
+          const sampledPoints = [points[0]];
+          const sampleSpacing = 6 / camera.zoom;
+          for (let index = 1; index < points.length; index++) {
+            const start = points[index - 1], end = points[index];
+            const steps = Math.max(1, Math.ceil(Math.hypot(end.x - start.x, end.y - start.y) / sampleSpacing));
+            for (let step = 1; step <= steps; step++) {
+              const t = step / steps;
+              sampledPoints.push({
+                x: start.x + (end.x - start.x) * t,
+                y: start.y + (end.y - start.y) * t,
+                p: (start.p || 0.5) + ((end.p || 0.5) - (start.p || 0.5)) * t
+              });
+            }
+          }
+          const hitSegments = sampledPoints.slice(1).map((current, index) => {
+            const previous = sampledPoints[index];
+            const segmentRadius = radius + stroke.size * (((previous.p || 0.5) + (current.p || 0.5)) / 4);
+            return pointSegmentDistance(point, previous, current) <= segmentRadius;
+          });
+          if (!hitSegments.some(Boolean)) {
+            remainingStrokes.push(stroke);
+            continue;
+          }
+          erasedStroke = true;
+          let fragment = null;
+          for (let index = 0; index < hitSegments.length; index++) {
+            if (hitSegments[index]) {
+              if (fragment) remainingStrokes.push({ ...stroke, points: fragment });
+              fragment = null;
+            } else {
+              if (!fragment) fragment = [sampledPoints[index]];
+              fragment.push(sampledPoints[index + 1]);
+            }
+          }
+          if (fragment) remainingStrokes.push({ ...stroke, points: fragment });
+        }
+        data.strokes = remainingStrokes;
+        const erasedImages = data.images.filter((item) =>
+          point.x >= item.x - radius && point.x <= item.x + item.width + radius &&
+          point.y >= item.y - radius && point.y <= item.y + item.height + radius);
+        if (erasedImages.length) {
+          data.images = data.images.filter((item) => !erasedImages.includes(item));
+          for (const image of erasedImages) {
+            imagesHandle.removeEntry(image.file).catch(showError);
+            const cached = imageCache.get(image.id);
+            if (cached) URL.revokeObjectURL(cached.url);
+            imageCache.delete(image.id);
+          }
+        }
+        const changed = erasedStroke || oldImageCount !== data.images.length;
+        if (changed) {
+          redoStrokes.length = 0;
+          updateHistoryControls();
+          drawScene();
+          scheduleSave();
+        }
+        return changed;
+      }
+      function pointerDown(event) {
+        event.preventDefault();
+        updateBrushCursor(event);
+        if (event.pointerType === "touch" && penActive) return;
+        pointers.set(event.pointerId, { point: localPoint(event), type: event.pointerType });
+        if (event.pointerType === "pen") penActive = true;
+        if (event.pointerType === "touch") {
+          if (penActive) return;
+          canvas.setPointerCapture(event.pointerId);
+          if (pointers.size === 1) {
+            pointers.set(event.pointerId, { ...pointers.get(event.pointerId), pan: true, cameraX: camera.x, cameraY: camera.y });
+          } else if (pointers.size === 2) {
+            activeStroke = null;
+            const list = [...pointers.values()];
+            const distance = Math.hypot(list[0].point.x - list[1].point.x, list[0].point.y - list[1].point.y);
+            const center = { x: (list[0].point.x + list[1].point.x) / 2, y: (list[0].point.y + list[1].point.y) / 2 };
+            const start = { distance, zoom: camera.zoom, world: worldPoint(center) };
+            pointers.forEach((value, id) => pointers.set(id, { ...value, pinchStart: start }));
+          }
+          return;
+        }
+        const pan = event.button === 1 || event.button === 2 || spaceDown;
+        if (pan) {
+          let entry = pointers.get(event.pointerId);
+          pointers.set(event.pointerId, { ...entry, pan: true, start: entry.point, cameraX: camera.x, cameraY: camera.y });
+          $("#canvas-wrap").classList.add("is-panning");
+          canvas.setPointerCapture(event.pointerId);
+        } else if (event.button === 0) {
+          const entry = pointers.get(event.pointerId);
+          if (toolMode === "draw" || toolMode === "highlighter" || toolMode === "line") beginStroke(event);
+          else {
+            canvas.setPointerCapture(event.pointerId);
+            if (toolMode === "eraser") {
+              pointers.set(event.pointerId, { ...entry, erasing: true });
+              eraseAt(entry.point);
+            } else if (toolMode === "laser") {
+              const world = worldPoint(entry.point);
+              activeLaserTrail = { size: toolSizes.laser, points: [{ x: world.x, y: world.y, t: performance.now() }] };
+              laserTrails.push(activeLaserTrail);
+              pointers.set(event.pointerId, { ...entry, lasering: true });
+              scheduleLaserFrame();
+            } else if (toolMode === "bookmark") {
+              const world = worldPoint(entry.point);
+              openBookmarkModal({ mode: "create", x: world.x, y: world.y });
+            }
+          }
+        }
+        drawScene();
+      }
+      function pointerMove(event) {
+        let entry = pointers.get(event.pointerId);
+        updateBrushCursor(event);
+        if (!entry) return;
+        if (event.pointerType === "touch" && penActive) return;
+        const point = localPoint(event);
+        if (entry.type === "touch" && pointers.size === 2 && !penActive) {
+          pointers.set(event.pointerId, { ...entry, point });
+          entry = pointers.get(event.pointerId);
+          const list = [...pointers.values()], start = list[0].pinchStart;
+          if (start) {
+            const distance = Math.hypot(list[0].point.x - list[1].point.x, list[0].point.y - list[1].point.y);
+            const center = { x: (list[0].point.x + list[1].point.x) / 2, y: (list[0].point.y + list[1].point.y) / 2 };
+            camera.zoom = Math.max(0.15, Math.min(5, start.zoom * distance / start.distance));
+            camera.x = center.x - start.world.x * camera.zoom;
+            camera.y = center.y - start.world.y * camera.zoom;
+            drawScene();
+          }
+          return;
+        }
+        if (entry.pan) {
+          const origin = entry.start || entry.point;
+          camera.x = entry.cameraX + point.x - origin.x;
+          camera.y = entry.cameraY + point.y - origin.y;
+          pointers.set(event.pointerId, { ...entry, point });
+          drawScene();
+        } else if (entry.erasing && (event.pointerType === "pen" || event.pointerType === "mouse")) {
+          eraseAt(point);
+        } else if (entry.lasering && activeLaserTrail && (event.pointerType === "pen" || event.pointerType === "mouse")) {
+          const next = worldPoint(point);
+          activeLaserTrail.points.push({ x: next.x, y: next.y, t: performance.now() });
+          drawScene();
+        } else if (activeStroke && (event.pointerType === "pen" || event.pointerType === "mouse")) {
+          const next = worldPoint(point);
+          if (activeStroke.tool === "line") {
+            let target = next;
+            if (event.shiftKey) {
+              const start = activeStroke.points[0];
+              const dx = next.x - start.x, dy = next.y - start.y;
+              const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+              const len = Math.hypot(dx, dy);
+              target = { x: start.x + Math.cos(angle) * len, y: start.y + Math.sin(angle) * len };
+            }
+            activeStroke.points[1] = { ...target, p: 0.65 };
+          } else {
+            const pressure = event.pointerType === "pen" ? (event.pressure || 0.5) : 0.5;
+            activeStroke.points.push({ ...next, p: Math.max(0.08, pressure) });
+          }
+          drawScene();
+        }
+      }
+      function pointerUp(event) {
+        const entry = pointers.get(event.pointerId);
+        if (entry && entry.lasering) activeLaserTrail = null;
+        if (activeStroke && entry && entry.type !== "touch") {
+          data.strokes.push(activeStroke);
+          redoStrokes.length = 0;
+          activeStroke = null;
+          updateHistoryControls();
+          scheduleSave();
+        }
+        pointers.delete(event.pointerId);
+        if (event.pointerType === "pen") penActive = false;
+        if (![...pointers.values()].some((value) => value.pan)) $("#canvas-wrap").classList.remove("is-panning");
+        if (pointers.size < 2) {
+          for (const [id, value] of pointers) {
+            pointers.set(id, {
+              ...value, pinchStart: null, pan: value.type === "touch",
+              start: value.point, cameraX: camera.x, cameraY: camera.y
+            });
+          }
+        }
+        drawScene();
+      }
+      async function addImage(file, screenPoint) {
+        if (!file.type.startsWith("image/")) return;
+        const id = crypto.randomUUID();
+        const extension = (file.name.split(".").pop() || "png").replace(/[^a-zA-Z0-9]/g, "").slice(0, 8) || "png";
+        const filename = id + "." + extension;
+        const fileHandle = await imagesHandle.getFileHandle(filename, { create: true });
+        const writable = await fileHandle.createWritable();
+        try { await writable.write(file); await writable.close(); }
+        catch (error) { await writable.abort(); throw error; }
+        const url = URL.createObjectURL(file);
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        const maxSize = 520, scale = Math.min(1, maxSize / Math.max(image.naturalWidth, image.naturalHeight));
+        const point = worldPoint(screenPoint || { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
+        data.images.push({
+          id, file: filename, name: file.name,
+          order: nextLayerOrder(),
+          x: point.x, y: point.y,
+          width: image.naturalWidth * scale, height: image.naturalHeight * scale
+        });
+        redoStrokes.length = 0;
+        updateHistoryControls();
+        imageCache.set(id, { image, url });
+        drawScene();
+        scheduleSave();
+      }
+      function handleFiles(files, point) {
+        [...files].filter((file) => file.type.startsWith("image/"))
+          .reduce((promise, file) => promise.then(() => addImage(file, point)).catch(showError), Promise.resolve());
+      }
+
+      $("#connect-button").addEventListener("click", connectRoot);
+      $("#new-project-button").addEventListener("click", createProject);
+      $("#back-button").addEventListener("click", async () => {
+        if (dirty) await persist();
+        showHome();
+      });
+      $("#undo-button").addEventListener("click", () => {
+        undoStroke();
+      });
+      $("#redo-button").addEventListener("click", redoStroke);
+      $("#draw-tool").addEventListener("click", () => setToolMode("draw"));
+      $("#highlighter-tool").addEventListener("click", () => setToolMode("highlighter"));
+      $("#line-tool").addEventListener("click", () => setToolMode("line"));
+      $("#eraser-tool").addEventListener("click", () => setToolMode("eraser"));
+      $("#laser-tool").addEventListener("click", () => setToolMode("laser"));
+      $("#bookmark-tool").addEventListener("click", () => setToolMode("bookmark"));
+      $("#bookmarks-toggle").addEventListener("click", () => {
+        const panel = $("#bookmarks-panel");
+        const willShow = panel.classList.contains("hidden");
+        panel.classList.toggle("hidden", !willShow);
+        $("#bookmarks-toggle").setAttribute("aria-expanded", String(willShow));
+        if (willShow) renderBookmarksList();
+      });
+      $("#close-bookmarks-btn").addEventListener("click", () => {
+        $("#bookmarks-panel").classList.add("hidden");
+        $("#bookmarks-toggle").setAttribute("aria-expanded", "false");
+      });
+      $("#new-folder-btn").addEventListener("click", () => {
+        editingFolderId = null;
+        $("#folder-name-input").value = "";
+        $("#folder-color-input").value = "#f5823b";
+        $("#folder-form").classList.remove("hidden");
+        $("#folder-name-input").focus();
+      });
+      $("#cancel-folder-btn").addEventListener("click", () => {
+        editingFolderId = null;
+        $("#folder-form").classList.add("hidden");
+      });
+      $("#save-folder-btn").addEventListener("click", () => {
+        const name = $("#folder-name-input").value.trim();
+        if (!name) { $("#folder-name-input").focus(); return; }
+        const color = $("#folder-color-input").value || "#f5823b";
+        if (editingFolderId) {
+          const folder = getFolderById(editingFolderId);
+          if (folder) { folder.name = name; folder.color = color; }
+        } else {
+          data.bookmarkFolders.push({ id: crypto.randomUUID(), name, color });
+        }
+        editingFolderId = null;
+        $("#folder-form").classList.add("hidden");
+        if (!$("#bookmark-modal").classList.contains("hidden")) {
+          populateFolderSelect($("#bm-folder-select").value);
+        }
+        renderBookmarksList();
+        drawScene();
+        scheduleSave();
+      });
+      document.querySelectorAll(".bm-align-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".bm-align-btn").forEach((other) => {
+            other.classList.toggle("active-align", other === btn);
+          });
+        });
+      });
+      $("#bm-cancel-btn").addEventListener("click", closeBookmarkModal);
+      $("#bm-save-btn").addEventListener("click", () => {
+        if (!bookmarkModalState) return;
+        const activeAlignBtn = document.querySelector(".bm-align-btn.active-align");
+        const align = activeAlignBtn ? activeAlignBtn.dataset.align : "top-left";
+        const name = $("#bm-name-input").value.trim();
+        const folderId = $("#bm-folder-select").value || null;
+        if (bookmarkModalState.mode === "edit") {
+          const bm = bookmarkModalState.bookmark;
+          bm.align = align;
+          bm.name = name;
+          bm.folderId = folderId;
+        } else {
+          data.bookmarks.push({
+            id: crypto.randomUUID(),
+            x: bookmarkModalState.x,
+            y: bookmarkModalState.y,
+            align,
+            name,
+            folderId
+          });
+        }
+        closeBookmarkModal();
+        renderBookmarksList();
+        drawScene();
+        scheduleSave();
+      });
+      $("#bm-delete-btn").addEventListener("click", () => {
+        if (!bookmarkModalState || bookmarkModalState.mode !== "edit") return;
+        const id = bookmarkModalState.bookmark.id;
+        data.bookmarks = data.bookmarks.filter((bm) => bm.id !== id);
+        closeBookmarkModal();
+        renderBookmarksList();
+        drawScene();
+        scheduleSave();
+      });
+      document.querySelectorAll(".color-swatch").forEach((btn) => {
+        const index = Number(btn.dataset.swatch);
+        btn.addEventListener("click", () => {
+          const key = activePaletteKey();
+          if (!key) return;
+          if (key === "highlighter") palettes.highlighterIndex = index;
+          else palettes.penIndex = index;
+          savePalettes();
+          renderSideDock();
+          updateBrushCursor();
+        });
+        btn.addEventListener("dblclick", (event) => {
+          event.preventDefault();
+          const key = activePaletteKey();
+          if (!key) return;
+          editingSwatch = { key, index };
+          const input = $("#swatch-color-input");
+          input.value = palettes[key][index];
+          input.click();
+        });
+      });
+      $("#swatch-color-input").addEventListener("input", (event) => {
+        if (!editingSwatch) return;
+        palettes[editingSwatch.key][editingSwatch.index] = event.target.value;
+        if (editingSwatch.key === "highlighter") palettes.highlighterIndex = editingSwatch.index;
+        else palettes.penIndex = editingSwatch.index;
+        savePalettes();
+        renderSideDock();
+        updateBrushCursor();
+      });
+      function bindVerticalSizeBar(element, getMode) {
+        const updateFromClientY = (clientY) => {
+          const rect = element.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+          const mode = getMode();
+          const [minS, maxS] = toolSizeRanges[mode];
+          toolSizes[mode] = Math.round(minS + ratio * (maxS - minS));
+          renderSideDock();
+          updateBrushCursor();
+        };
+        element.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          element.setPointerCapture(event.pointerId);
+          updateFromClientY(event.clientY);
+        });
+        element.addEventListener("pointermove", (event) => {
+          if (!element.hasPointerCapture(event.pointerId)) return;
+          updateFromClientY(event.clientY);
+        });
+        element.addEventListener("keydown", (event) => {
+          const mode = getMode();
+          const [minS, maxS] = toolSizeRanges[mode];
+          if (event.key === "ArrowUp" || event.key === "ArrowRight") {
+            event.preventDefault();
+            toolSizes[mode] = Math.min(maxS, toolSizes[mode] + 1);
+            renderSideDock();
+            updateBrushCursor();
+          } else if (event.key === "ArrowDown" || event.key === "ArrowLeft") {
+            event.preventDefault();
+            toolSizes[mode] = Math.max(minS, toolSizes[mode] - 1);
+            renderSideDock();
+            updateBrushCursor();
+          }
+        });
+      }
+      bindVerticalSizeBar($("#stroke-size-bar"), getStrokeBarMode);
+      bindVerticalSizeBar($("#eraser-size-bar"), () => "eraser");
+      $("#zoom-in").addEventListener("click", () => zoomAt(1.2, { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }));
+      $("#zoom-out").addEventListener("click", () => zoomAt(1 / 1.2, { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 }));
+      $("#reset-view").addEventListener("click", () => {
+        camera = data.homeView ? { ...data.homeView } : { x: 0, y: 0, zoom: 1 };
+        drawScene();
+      });
+      $("#set-center").addEventListener("click", () => {
+        if (!confirm("Set the current view as the new sheet center?")) return;
+        data.homeView = { x: camera.x, y: camera.y, zoom: camera.zoom };
+        scheduleSave();
+        $("#save-status").textContent = "Center set";
+      });
+      canvas.addEventListener("pointerdown", pointerDown);
+      canvas.addEventListener("pointermove", pointerMove);
+      canvas.addEventListener("pointerleave", () => {
+        cursorInside = false;
+        updateBrushCursor();
+      });
+      canvas.addEventListener("pointerup", pointerUp);
+      canvas.addEventListener("pointercancel", pointerUp);
+      renderSideDock();
+      canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+      canvas.addEventListener("wheel", (event) => {
+        event.preventDefault();
+        if (event.ctrlKey || event.metaKey) zoomAt(Math.exp(-event.deltaY * 0.002), localPoint(event));
+        else { camera.x -= event.deltaX; camera.y -= event.deltaY; drawScene(); }
+      }, { passive: false });
+      canvas.addEventListener("dragover", (event) => event.preventDefault());
+      canvas.addEventListener("drop", (event) => {
+        event.preventDefault();
+        handleFiles(event.dataTransfer.files, localPoint(event));
+      });
+      document.addEventListener("paste", (event) => {
+        if (board.classList.contains("hidden")) return;
+        const files = [...(event.clipboardData?.items || [])]
+          .filter((item) => item.kind === "file")
+          .map((item) => item.getAsFile()).filter(Boolean);
+        if (files.length) { event.preventDefault(); handleFiles(files); }
+      });
+      window.addEventListener("keydown", (event) => {
+        if (event.code === "Space" && !event.repeat) { spaceDown = true; event.preventDefault(); }
+        if ((event.ctrlKey || event.metaKey) && !board.classList.contains("hidden")) {
+          if (event.key.toLowerCase() === "z") {
+            event.preventDefault();
+            if (event.shiftKey) redoStroke();
+            else undoStroke();
+          } else if (event.key.toLowerCase() === "y") {
+            event.preventDefault(); redoStroke();
+          }
+        }
+      });
+      window.addEventListener("keyup", (event) => { if (event.code === "Space") spaceDown = false; });
+      window.addEventListener("blur", () => { spaceDown = false; penActive = false; });
+      window.addEventListener("resize", resizeCanvas);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden" && dirty) persist().catch(showError);
+      });
+      if ("ResizeObserver" in window) new ResizeObserver(resizeCanvas).observe($("#canvas-wrap"));
+
+      async function init() {
+        if (!("showDirectoryPicker" in window)) {
+          $("#connect-button").disabled = true;
+          $("#unsupported-message").classList.remove("hidden");
+        }
+        try {
+          rootHandle = await readRoot();
+          if (rootHandle) {
+            if (await hasPermission(rootHandle)) {
+              home.classList.add("is-connected");
+              $("#connection-title").textContent = "Main folder connected";
+              $("#connection-copy").textContent = "Projects will be saved in " + rootHandle.name + ".";
+              $("#connect-button").textContent = "Change folder";
+              await renderProjects();
+            } else {
+              await returnToMainScreen();
+            }
+          }
+        } catch (error) {
+          if (error.name === "NotFoundError") await returnToMainScreen();
+          else console.warn("Cartella salvata non disponibile:", error);
+        }
+        if ("serviceWorker" in navigator && location.protocol !== "file:") {
+          navigator.serviceWorker.register("./sw.js").catch((error) => console.warn("Service worker non disponibile:", error));
+        }
+      }
+      init().catch(showError);
+    })();
+  </script>
+</body>
+</html>
