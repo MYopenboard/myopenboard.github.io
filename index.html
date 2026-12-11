@@ -183,6 +183,7 @@
     .project-card strong { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 6px; font-size: 24px; }
     .project-card span { font-size: 18px; color: var(--muted); }
     #empty-projects { padding: 24px; border: 2px dashed var(--ink); border-radius: 16px 12px 18px 14px; background: rgba(255, 253, 248, .75); color: var(--muted); font: 600 22px/1.3 "Caveat", cursive; }
+    .project-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
     .home-foot { max-width: 800px; margin: 28px auto 0; color: var(--muted); font-size: clamp(16px, 1.25vw, 21px); line-height: 1.45; }
     #home.is-connected { justify-content: flex-start; }
     #home.is-connected .hero-kicker { margin-bottom: 6px; }
@@ -445,6 +446,12 @@
       <div class="project-heading"><h2 class="wide-title">Your projects</h2><button id="new-project-button">＋ New project</button></div>
       <div id="project-list"></div>
       <div id="empty-projects" class="hidden">No projects yet. Create one to get started.</div>
+      <div id="project-actions" class="project-actions hidden">
+        <button id="export-pdf-button" title="Export all project folders as a multi-page PDF">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H7a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+          <span>Export to PDF</span>
+        </button>
+      </div>
     </section>
     <p class="home-foot">MYopenboard saves your projects on your device. To work offline, open the app at least once while online.</p>
   </main>
@@ -614,7 +621,7 @@
           <button type="button" id="bm-delete-btn" class="bm-mini-btn hidden">Delete</button>
         </div>
       </div>
-      <div class="hint">Pen · Highlight · Line · Eraser · Laser · Pin · Space + drag to pan</div>
+      <div class="hint">Space + drag: pan · Ctrl + wheel: zoom · Paste or drop images · 2× click color: edit · Shift + Line: 45°</div>
     </div>
   </section>
   <script>
@@ -823,6 +830,166 @@
           list.append(card);
         }
         $("#empty-projects").classList.toggle("hidden", count > 0);
+        $("#project-actions").classList.toggle("hidden", count === 0);
+      }
+      function dataUrlToBytes(dataUrl) {
+        const b64 = dataUrl.split(",")[1];
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
+      function buildPdfFromJpegs(pages) {
+        const encoder = new TextEncoder();
+        const chunks = [];
+        let offset = 0;
+        const pushBytes = (arr) => { chunks.push(arr); offset += arr.length; };
+        const pushStr = (str) => pushBytes(encoder.encode(str));
+        pushStr("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+        const offsets = [0];
+        const pageIds = [];
+        const totalObjs = 2 + pages.length * 3;
+        for (let i = 0; i < pages.length; i++) pageIds.push(3 + i * 3);
+        offsets[1] = offset;
+        pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+        offsets[2] = offset;
+        pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map((id) => id + " 0 R").join(" ")}] /Count ${pages.length} >>\nendobj\n`);
+        for (let i = 0; i < pages.length; i++) {
+          const p = pages[i];
+          const pageId = 3 + i * 3, contentId = pageId + 1, imgId = pageId + 2;
+          const ptW = 842, ptH = Math.round(842 * p.height / p.width);
+          offsets[pageId] = offset;
+          pushStr(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`);
+          const content = `q ${ptW} 0 0 ${ptH} 0 0 cm /Im0 Do Q\n`;
+          offsets[contentId] = offset;
+          pushStr(`${contentId} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}endstream\nendobj\n`);
+          offsets[imgId] = offset;
+          pushStr(`${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.width} /Height ${p.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
+          pushBytes(p.bytes);
+          pushStr("\nendstream\nendobj\n");
+        }
+        const xrefOffset = offset;
+        pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
+        for (let id = 1; id <= totalObjs; id++) {
+          pushStr(String(offsets[id]).padStart(10, "0") + " 00000 n \n");
+        }
+        pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+        return new Blob(chunks, { type: "application/pdf" });
+      }
+      async function renderProjectToJpeg(handle, name) {
+        let pData = { strokes: [], images: [] };
+        try {
+          const file = await (await handle.getFileHandle("data.json")).getFile();
+          const parsed = JSON.parse(await file.text());
+          if (parsed && Array.isArray(parsed.strokes) && Array.isArray(parsed.images)) pData = parsed;
+        } catch (error) {
+          if (error.name !== "NotFoundError") throw error;
+        }
+        const loadedImages = new Map();
+        try {
+          const imgDir = await handle.getDirectoryHandle("images");
+          for (const item of pData.images) {
+            try {
+              const imgFile = await (await imgDir.getFileHandle(item.file)).getFile();
+              const url = URL.createObjectURL(imgFile);
+              const img = new Image();
+              img.src = url;
+              await img.decode();
+              loadedImages.set(item.id, { img, url });
+            } catch {}
+          }
+        } catch {}
+        const pageW = 1684, pageH = 1190, pad = 72;
+        const off = document.createElement("canvas");
+        off.width = pageW; off.height = pageH;
+        const octx = off.getContext("2d");
+        octx.fillStyle = "#f4f3ef";
+        octx.fillRect(0, 0, pageW, pageH);
+        octx.fillStyle = "#d9d8d2";
+        for (let gx = 32; gx < pageW; gx += 32) {
+          for (let gy = 32; gy < pageH; gy += 32) {
+            octx.beginPath(); octx.arc(gx, gy, 0.9, 0, Math.PI * 2); octx.fill();
+          }
+        }
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const s of pData.strokes) {
+          const r = (s.size || 4) / 2;
+          for (const pt of s.points || []) {
+            minX = Math.min(minX, pt.x - r); minY = Math.min(minY, pt.y - r);
+            maxX = Math.max(maxX, pt.x + r); maxY = Math.max(maxY, pt.y + r);
+          }
+        }
+        for (const img of pData.images) {
+          minX = Math.min(minX, img.x); minY = Math.min(minY, img.y);
+          maxX = Math.max(maxX, img.x + img.width); maxY = Math.max(maxY, img.y + img.height);
+        }
+        if (Number.isFinite(minX)) {
+          const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+          const availW = pageW - pad * 2, availH = pageH - pad * 2 - 36;
+          const scale = Math.min(availW / bw, availH / bh, 2);
+          const ox = pad + (availW - bw * scale) / 2 - minX * scale;
+          const oy = pad + 36 + (availH - bh * scale) / 2 - minY * scale;
+          octx.save();
+          octx.setTransform(scale, 0, 0, scale, ox, oy);
+          const elements = [
+            ...pData.images.map((item) => ({ type: "image", item })),
+            ...pData.strokes.map((item) => ({ type: "stroke", item }))
+          ].sort((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0));
+          for (const el of elements) {
+            if (el.type === "image") {
+              const entry = loadedImages.get(el.item.id);
+              if (entry) octx.drawImage(entry.img, el.item.x, el.item.y, el.item.width, el.item.height);
+            } else {
+              drawStroke(el.item, octx);
+            }
+          }
+          octx.restore();
+        } else {
+          octx.fillStyle = "#74614b";
+          octx.font = '600 32px "Caveat", cursive';
+          octx.fillText("Empty canvas", pad, pageH / 2);
+        }
+        for (const { url } of loadedImages.values()) URL.revokeObjectURL(url);
+        octx.fillStyle = "#231b15";
+        octx.font = '700 34px "Caveat", cursive';
+        octx.fillText(name, pad, 48);
+        return { width: pageW, height: pageH, bytes: dataUrlToBytes(off.toDataURL("image/jpeg", 0.9)) };
+      }
+      async function exportProjectsToPdf() {
+        if (!rootHandle) return;
+        const btn = $("#export-pdf-button");
+        const label = btn.querySelector("span");
+        btn.disabled = true;
+        label.textContent = "Exporting…";
+        try {
+          if (!await hasPermission(rootHandle, true)) throw new Error("Folder access needs to be granted again.");
+          const folders = [];
+          for await (const [name, handle] of rootHandle.entries()) {
+            if (handle.kind !== "directory" || name === "." || name === "..") continue;
+            folders.push({ name, handle });
+          }
+          folders.sort((a, b) => a.name.localeCompare(b.name));
+          if (!folders.length) {
+            alert("No project folders found to export.");
+            return;
+          }
+          const pages = [];
+          for (const folder of folders) {
+            pages.push(await renderProjectToJpeg(folder.handle, folder.name));
+          }
+          const pdfBlob = buildPdfFromJpegs(pages);
+          const url = URL.createObjectURL(pdfBlob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = (rootHandle.name || "MYopenboard") + "-projects.pdf";
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        } catch (error) {
+          showError(error);
+        } finally {
+          btn.disabled = false;
+          label.textContent = "Export to PDF";
+        }
       }
       async function createProject() {
         const proposed = prompt("Project folder name:");
@@ -1349,43 +1516,43 @@
           }
         }
       }
-      function drawStroke(stroke) {
+      function drawStroke(stroke, c = ctx) {
         const points = stroke.points;
         if (!points || !points.length) return;
-        ctx.save();
-        if (stroke.tool === "highlighter") ctx.globalAlpha = stroke.alpha ?? 0.34;
-        ctx.strokeStyle = stroke.color;
-        ctx.fillStyle = stroke.color;
-        ctx.lineCap = "round"; ctx.lineJoin = "round";
+        c.save();
+        if (stroke.tool === "highlighter") c.globalAlpha = stroke.alpha ?? 0.34;
+        c.strokeStyle = stroke.color;
+        c.fillStyle = stroke.color;
+        c.lineCap = "round"; c.lineJoin = "round";
         const base = stroke.size;
         if (stroke.tool === "line" && points.length >= 2) {
-          ctx.lineWidth = base * 0.65;
-          ctx.beginPath();
-          ctx.moveTo(points[0].x, points[0].y);
-          ctx.lineTo(points[1].x, points[1].y);
-          ctx.stroke();
-          ctx.restore();
+          c.lineWidth = base * 0.65;
+          c.beginPath();
+          c.moveTo(points[0].x, points[0].y);
+          c.lineTo(points[1].x, points[1].y);
+          c.stroke();
+          c.restore();
           return;
         }
         if (points.length === 1) {
           const r = stroke.tool === "highlighter" ? base / 2 : base * points[0].p / 2;
-          ctx.beginPath();
-          ctx.arc(points[0].x, points[0].y, r, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
+          c.beginPath();
+          c.arc(points[0].x, points[0].y, r, 0, Math.PI * 2);
+          c.fill();
+          c.restore();
           return;
         }
         for (let i = 0; i < points.length - 1; i++) {
           const a = points[i], b = points[i + 1];
           const next = points[i + 2] || b;
           const midX = (b.x + next.x) / 2, midY = (b.y + next.y) / 2;
-          ctx.lineWidth = stroke.tool === "highlighter" ? base : base * ((a.p + b.p) / 2);
-          ctx.beginPath(); ctx.moveTo(a.x, a.y);
-          if (i === points.length - 2) ctx.lineTo(b.x, b.y);
-          else ctx.quadraticCurveTo(b.x, b.y, midX, midY);
-          ctx.stroke();
+          c.lineWidth = stroke.tool === "highlighter" ? base : base * ((a.p + b.p) / 2);
+          c.beginPath(); c.moveTo(a.x, a.y);
+          if (i === points.length - 2) c.lineTo(b.x, b.y);
+          else c.quadraticCurveTo(b.x, b.y, midX, midY);
+          c.stroke();
         }
-        ctx.restore();
+        c.restore();
       }
       function localPoint(event) {
         const rect = canvas.getBoundingClientRect();
@@ -1754,6 +1921,7 @@
 
       $("#connect-button").addEventListener("click", connectRoot);
       $("#new-project-button").addEventListener("click", createProject);
+      $("#export-pdf-button").addEventListener("click", exportProjectsToPdf);
       $("#back-button").addEventListener("click", async () => {
         if (dirty) await persist();
         showHome();

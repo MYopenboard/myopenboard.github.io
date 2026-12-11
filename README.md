@@ -41,6 +41,8 @@
   - Reassignable sheet center (`Set center` with confirmation) and `Center` reset button.
   - Drag & drop or paste (`Ctrl`/`Cmd` + `V`) images directly onto the canvas.
   - Undo / Redo (`Ctrl`/`Cmd` + `Z`, `Ctrl`/`Cmd` + `Y` or `Ctrl`/`Cmd` + `Shift` + `Z`).
+- **Offline PDF Export**:
+  - Export all project folders from the home menu into a single multi-page PDF (`Export to PDF`), generated completely offline directly in the browser.
 
 ## Browser Requirements
 
