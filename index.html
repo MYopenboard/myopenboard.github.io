@@ -474,6 +474,10 @@
           <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20H7L3 16a2 2 0 0 1 0-2.8l9.9-9.9a2 2 0 0 1 2.8 0l5.4 5.4a2 2 0 0 1 0 2.8L13 19.6"/><path d="M9.5 10.5l5 5"/></svg>
           <span>Eraser</span><kbd class="tool-key">E</kbd>
         </button>
+        <button id="lasso-tool" aria-pressed="false" title="Lasso selection (O · drag to move · Del to delete)">
+          <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="10" rx="8" ry="6" stroke-dasharray="3.5 3"/><path d="M12 16c-1.5 2-1.5 4.5 1 5.5 2 .8 3.5-.8 2.5-2.5-.6-1-2.2-1.2-3.5-3Z"/></svg>
+          <span>Lasso</span><kbd class="tool-key">O</kbd>
+        </button>
         <button id="laser-tool" aria-pressed="false" title="Laser pointer (S)">
           <svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1l2.1-2.1M17 7l2.1-2.1"/></svg>
           <span>Laser</span><kbd class="tool-key">S</kbd>
@@ -623,6 +627,7 @@
       let rootHandle = null, projectHandle = null, imagesHandle = null;
       let data = { strokes: [], images: [], bookmarks: [], bookmarkFolders: [] }, camera = { x: 0, y: 0, zoom: 1 };
       let activeStroke = null, dirty = false, saveTimer = null;
+      let activeLasso = null, selection = null;
       let bookmarkModalState = null, editingFolderId = null;
       let toolMode = "draw";
       const toolSizes = { draw: 5, highlighter: 24, line: 5, eraser: 24, laser: 8 };
@@ -674,7 +679,7 @@
         return palettes.pen[palettes.penIndex];
       }
       function getStrokeBarMode() {
-        return toolMode === "eraser" || toolMode === "bookmark" ? "draw" : toolMode;
+        return toolMode === "eraser" || toolMode === "bookmark" || toolMode === "lasso" ? "draw" : toolMode;
       }
       function renderSideDock() {
         const key = activePaletteKey();
@@ -947,9 +952,117 @@
         }
         if (activeStroke) drawStroke(activeStroke);
         drawBookmarks();
+        drawLassoAndSelection();
         drawLaserTrails();
         ctx.restore();
         updateBrushCursor();
+      }
+      function pointInPolygon(pt, poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+          const intersect = ((yi > pt.y) !== (yj > pt.y)) &&
+            (pt.x < (xj - xi) * (pt.y - yi) / ((yj - yi) || 1e-9) + xi);
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+      function computeSelectionBounds(strokes, images) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const s of strokes) {
+          const pad = (s.size || 4) / 2;
+          for (const p of s.points || []) {
+            minX = Math.min(minX, p.x - pad); minY = Math.min(minY, p.y - pad);
+            maxX = Math.max(maxX, p.x + pad); maxY = Math.max(maxY, p.y + pad);
+          }
+        }
+        for (const img of images) {
+          minX = Math.min(minX, img.x); minY = Math.min(minY, img.y);
+          maxX = Math.max(maxX, img.x + img.width); maxY = Math.max(maxY, img.y + img.height);
+        }
+        if (!Number.isFinite(minX)) return null;
+        return { minX: minX - 8, minY: minY - 8, maxX: maxX + 8, maxY: maxY + 8 };
+      }
+      function finalizeLasso() {
+        if (!activeLasso || activeLasso.length < 3) {
+          activeLasso = null;
+          selection = null;
+          return;
+        }
+        const poly = activeLasso;
+        activeLasso = null;
+        const selectedStrokes = data.strokes.filter((s) =>
+          (s.points || []).some((pt) => pointInPolygon(pt, poly))
+        );
+        const selectedImages = data.images.filter((img) => {
+          const cx = img.x + img.width / 2, cy = img.y + img.height / 2;
+          const corners = [
+            { x: cx, y: cy },
+            { x: img.x, y: img.y },
+            { x: img.x + img.width, y: img.y },
+            { x: img.x, y: img.y + img.height },
+            { x: img.x + img.width, y: img.y + img.height }
+          ];
+          return corners.some((pt) => pointInPolygon(pt, poly));
+        });
+        const bounds = computeSelectionBounds(selectedStrokes, selectedImages);
+        selection = bounds ? { strokes: selectedStrokes, images: selectedImages, bounds } : null;
+      }
+      function deleteSelection() {
+        if (!selection) return;
+        const strokeSet = new Set(selection.strokes);
+        const imageSet = new Set(selection.images);
+        if (strokeSet.size) {
+          data.strokes = data.strokes.filter((s) => !strokeSet.has(s));
+        }
+        if (imageSet.size) {
+          data.images = data.images.filter((img) => !imageSet.has(img));
+          for (const img of imageSet) {
+            imagesHandle.removeEntry(img.file).catch(showError);
+            const cached = imageCache.get(img.id);
+            if (cached) URL.revokeObjectURL(cached.url);
+            imageCache.delete(img.id);
+          }
+        }
+        selection = null;
+        redoStrokes.length = 0;
+        updateHistoryControls();
+        drawScene();
+        scheduleSave();
+      }
+      function drawLassoAndSelection() {
+        const s = 1 / camera.zoom;
+        if (activeLasso && activeLasso.length > 1) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(activeLasso[0].x, activeLasso[0].y);
+          for (let i = 1; i < activeLasso.length; i++) ctx.lineTo(activeLasso[i].x, activeLasso[i].y);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(245, 130, 59, 0.12)";
+          ctx.fill();
+          ctx.setLineDash([6 * s, 5 * s]);
+          ctx.strokeStyle = "#f5823b";
+          ctx.lineWidth = 2 * s;
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (selection && selection.bounds) {
+          const b = selection.bounds;
+          ctx.save();
+          ctx.fillStyle = "rgba(245, 130, 59, 0.06)";
+          ctx.fillRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+          ctx.setLineDash([6 * s, 4 * s]);
+          ctx.strokeStyle = "#231b15";
+          ctx.lineWidth = 1.8 * s;
+          ctx.strokeRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+          ctx.setLineDash([]);
+          ctx.fillStyle = "#f5823b";
+          const r = 4 * s;
+          for (const [cx, cy] of [[b.minX, b.minY], [b.maxX, b.minY], [b.minX, b.maxY], [b.maxX, b.maxY]]) {
+            ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
       function getFolderById(id) {
         return (data.bookmarkFolders || []).find((f) => f.id === id) || null;
@@ -1287,7 +1400,7 @@
             cursorPoint.x <= canvas.clientWidth && cursorPoint.y <= canvas.clientHeight;
         }
         if (!cursorInside || !cursorPoint || cursorPointerType === "touch" ||
-            toolMode === "bookmark" ||
+            toolMode === "bookmark" || toolMode === "lasso" ||
             [...pointers.values()].some((pointer) => pointer.pan)) {
           wrap.classList.remove("show-brush-cursor");
           return;
@@ -1343,8 +1456,9 @@
         return Math.max(-1, ...data.images.map((item) => item.order ?? -1), ...data.strokes.map((item) => item.order ?? -1)) + 1;
       }
       function setToolMode(mode) {
+        if (mode !== "lasso") { activeLasso = null; selection = null; }
         toolMode = mode;
-        for (const name of ["draw", "highlighter", "line", "eraser", "laser", "bookmark"]) {
+        for (const name of ["draw", "highlighter", "line", "eraser", "lasso", "laser", "bookmark"]) {
           const button = $("#" + name + "-tool");
           if (!button) continue;
           const active = name === mode;
@@ -1488,6 +1602,16 @@
             if (toolMode === "eraser") {
               pointers.set(event.pointerId, { ...entry, erasing: true });
               eraseAt(entry.point);
+            } else if (toolMode === "lasso") {
+              const world = worldPoint(entry.point);
+              const b = selection && selection.bounds;
+              if (b && world.x >= b.minX && world.x <= b.maxX && world.y >= b.minY && world.y <= b.maxY) {
+                pointers.set(event.pointerId, { ...entry, draggingSelection: true, lastWorld: world, moved: false });
+              } else {
+                selection = null;
+                activeLasso = [world];
+                pointers.set(event.pointerId, { ...entry, lassoing: true });
+              }
             } else if (toolMode === "laser") {
               const world = worldPoint(entry.point);
               activeLaserTrail = { size: toolSizes.laser, points: [{ x: world.x, y: world.y, t: performance.now() }] };
@@ -1530,6 +1654,24 @@
           drawScene();
         } else if (entry.erasing && (event.pointerType === "pen" || event.pointerType === "mouse")) {
           eraseAt(point);
+        } else if (entry.draggingSelection && selection && (event.pointerType === "pen" || event.pointerType === "mouse")) {
+          const next = worldPoint(point);
+          const dx = next.x - entry.lastWorld.x, dy = next.y - entry.lastWorld.y;
+          if (dx || dy) {
+            for (const s of selection.strokes) {
+              for (const pt of s.points || []) { pt.x += dx; pt.y += dy; }
+            }
+            for (const img of selection.images) {
+              img.x += dx; img.y += dy;
+            }
+            selection.bounds.minX += dx; selection.bounds.maxX += dx;
+            selection.bounds.minY += dy; selection.bounds.maxY += dy;
+            pointers.set(event.pointerId, { ...entry, lastWorld: next, moved: true });
+            drawScene();
+          }
+        } else if (entry.lassoing && activeLasso && (event.pointerType === "pen" || event.pointerType === "mouse")) {
+          activeLasso.push(worldPoint(point));
+          drawScene();
         } else if (entry.lasering && activeLaserTrail && (event.pointerType === "pen" || event.pointerType === "mouse")) {
           const next = worldPoint(point);
           activeLaserTrail.points.push({ x: next.x, y: next.y, t: performance.now() });
@@ -1556,6 +1698,8 @@
       function pointerUp(event) {
         const entry = pointers.get(event.pointerId);
         if (entry && entry.lasering) activeLaserTrail = null;
+        if (entry && entry.lassoing) finalizeLasso();
+        if (entry && entry.draggingSelection && entry.moved) scheduleSave();
         if (activeStroke && entry && entry.type !== "touch") {
           data.strokes.push(activeStroke);
           redoStrokes.length = 0;
@@ -1622,6 +1766,7 @@
       $("#highlighter-tool").addEventListener("click", () => setToolMode("highlighter"));
       $("#line-tool").addEventListener("click", () => setToolMode("line"));
       $("#eraser-tool").addEventListener("click", () => setToolMode("eraser"));
+      $("#lasso-tool").addEventListener("click", () => setToolMode("lasso"));
       $("#laser-tool").addEventListener("click", () => setToolMode("laser"));
       $("#bookmark-tool").addEventListener("click", () => setToolMode("bookmark"));
       $("#bookmarks-toggle").addEventListener("click", () => {
@@ -1814,12 +1959,22 @@
           .map((item) => item.getAsFile()).filter(Boolean);
         if (files.length) { event.preventDefault(); handleFiles(files); }
       });
-      const toolKeyMap = { p: "draw", h: "highlighter", l: "line", e: "eraser", s: "laser", b: "bookmark" };
+      const toolKeyMap = { p: "draw", h: "highlighter", l: "line", e: "eraser", o: "lasso", s: "laser", b: "bookmark" };
       window.addEventListener("keydown", (event) => {
         const tag = document.activeElement?.tagName;
         if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
         if (event.code === "Space" && !event.repeat) { spaceDown = true; event.preventDefault(); }
         if (board.classList.contains("hidden")) return;
+        if ((event.key === "Delete" || event.key === "Backspace") && selection) {
+          event.preventDefault();
+          deleteSelection();
+          return;
+        }
+        if (event.key === "Escape" && selection) {
+          selection = null;
+          drawScene();
+          return;
+        }
         const key = event.key.toLowerCase();
         if ((event.ctrlKey || event.metaKey)) {
           if (key === "z") {

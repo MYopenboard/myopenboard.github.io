@@ -17,11 +17,13 @@
 - **Offline-Ready PWA**: Includes `manifest.json` and a Service Worker (`sw.js`) so you can install it and work offline after the first load.
 - **Hand-Drawn Sketchbook Interface**: Warm dotted paper aesthetic, ink-outlined controls, SVG hand-drawn icons, and unified `Caveat` handwriting typography.
 - **Drawing & Presentation Tools**:
-  - **Pen**: Pressure-sensitive freehand drawing (supports mouse and stylus).
-  - **Highlight**: Semi-transparent broad marker strokes.
-  - **Line**: Straight lines (hold `Shift` to snap to 45° angles).
-  - **Eraser**: Erases stroke segments and touched images, with a true-to-size cursor independent of zoom.
-  - **Laser**: Temporary glowing pointer trail that fades out automatically without modifying your board.
+  - **Pen (`P`)**: Pressure-sensitive freehand drawing (supports mouse and stylus).
+  - **Highlight (`H`)**: Semi-transparent broad marker strokes.
+  - **Line (`L`)**: Straight lines (hold `Shift` to snap to 45° angles).
+  - **Eraser (`E`)**: Erases stroke segments and touched images, with a true-to-size cursor independent of zoom.
+  - **Lasso (`O`)**: Freehand selection loop to select strokes and images, drag to move them, or press `Delete`/`Backspace` to remove them (`Esc` to deselect).
+  - **Laser (`S`)**: Temporary glowing pointer trail that fades out automatically without modifying your board.
+  - **Pin (`B`)**: Place coordinate bookmarks on the canvas.
 - **Custom 3-Color Palettes & Vertical Size Bars**:
   - Separate 3-color palettes for **Pen/Line** and **Highlighter** (saved in `localStorage`).
   - **Click** a color swatch to select it; **double-click** any swatch to customize its color.
