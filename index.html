@@ -259,6 +259,7 @@
       filter: url(#hand-ink); pointer-events: none;
     }
     .swatch-strip {
+      position: relative;
       display: flex; flex-direction: column; align-items: center; gap: 7px;
       padding-bottom: 9px; border-bottom: 2px dashed rgba(35, 27, 21, .32);
       width: 100%;
@@ -282,7 +283,8 @@
       box-shadow: 2px 3px 0 var(--ink);
     }
     #swatch-color-input {
-      position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none;
+      position: absolute; left: 50%; top: 24px; width: 28px; height: 28px;
+      transform: translateX(-50%); opacity: 0; z-index: -1;
     }
     .size-bars { display: flex; align-items: flex-end; gap: 10px; }
     .size-bar-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
@@ -661,7 +663,7 @@
       const laserTrails = [];
       let activeLaserTrail = null, laserAnimFrame = null;
       let cursorPoint = null, cursorPointerType = null, cursorInside = false;
-      const redoStrokes = [];
+      const undoStack = [], redoStack = [];
       let spaceDown = false, penActive = false;
       const pointers = new Map(), imageCache = new Map();
       const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
@@ -927,7 +929,7 @@
           minX = Math.min(minX, img.x); minY = Math.min(minY, img.y);
           maxX = Math.max(maxX, img.x + img.width); maxY = Math.max(maxY, img.y + img.height);
         }
-        if (Number.isFinite(minX)) {
+          if (Number.isFinite(minX)) {
           const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
           const availW = pageW - pad * 2, availH = pageH - pad * 2 - 36;
           const scale = Math.min(availW / bw, availH / bh, 2);
@@ -935,18 +937,15 @@
           const oy = pad + 36 + (availH - bh * scale) / 2 - minY * scale;
           octx.save();
           octx.setTransform(scale, 0, 0, scale, ox, oy);
-          const elements = [
-            ...pData.images.map((item) => ({ type: "image", item })),
-            ...pData.strokes.map((item) => ({ type: "stroke", item }))
-          ].sort((a, b) => (a.item.order ?? 0) - (b.item.order ?? 0));
-          for (const el of elements) {
-            if (el.type === "image") {
-              const entry = loadedImages.get(el.item.id);
-              if (entry) octx.drawImage(entry.img, el.item.x, el.item.y, el.item.width, el.item.height);
-            } else {
-              drawStroke(el.item, octx);
-            }
+          const bgImages = pData.images.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+          const highlighters = pData.strokes.filter((s) => s.tool === "highlighter").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+          const inkStrokes = pData.strokes.filter((s) => s.tool !== "highlighter").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+          for (const item of bgImages) {
+            const entry = loadedImages.get(item.id);
+            if (entry) octx.drawImage(entry.img, item.x, item.y, item.width, item.height);
           }
+          for (const s of highlighters) drawStroke(s, octx);
+          for (const s of inkStrokes) drawStroke(s, octx);
           octx.restore();
         } else {
           octx.fillStyle = "#74614b";
@@ -1030,7 +1029,8 @@
           }
           nextOrder = Math.max(nextOrder, item.order + 1);
         }
-        redoStrokes.length = 0;
+        undoStack.length = 0;
+        redoStack.length = 0;
         setToolMode("draw");
         updateHistoryControls();
         camera = data.homeView ? { ...data.homeView } : { x: 0, y: 0, zoom: 1 };
@@ -1097,17 +1097,17 @@
         ctx.save();
         ctx.setTransform(ratio * camera.zoom, 0, 0, ratio * camera.zoom, ratio * camera.x, ratio * camera.y);
         drawGrid(width, height);
-        const elements = [
-          ...data.images.map((item) => ({ type: "image", item })),
-          ...data.strokes.map((item) => ({ type: "stroke", item }))
-        ].sort((a, b) => a.item.order - b.item.order);
-        for (const element of elements) {
-          if (element.type === "image") {
-            const cached = imageCache.get(element.item.id);
-            if (cached) ctx.drawImage(cached.image, element.item.x, element.item.y, element.item.width, element.item.height);
-          } else drawStroke(element.item);
+        const bgImages = data.images.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        const highlighters = data.strokes.filter((s) => s.tool === "highlighter").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        const inkStrokes = data.strokes.filter((s) => s.tool !== "highlighter").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+        for (const item of bgImages) {
+          const cached = imageCache.get(item.id);
+          if (cached) ctx.drawImage(cached.image, item.x, item.y, item.width, item.height);
         }
-        if (activeStroke) drawStroke(activeStroke);
+        for (const s of highlighters) drawStroke(s);
+        if (activeStroke && activeStroke.tool === "highlighter") drawStroke(activeStroke);
+        for (const s of inkStrokes) drawStroke(s);
+        if (activeStroke && activeStroke.tool !== "highlighter") drawStroke(activeStroke);
         drawBookmarks();
         drawLassoAndSelection();
         drawLaserTrails();
@@ -1167,6 +1167,7 @@
       }
       function deleteSelection() {
         if (!selection) return;
+        pushUndoSnapshot();
         const strokeSet = new Set(selection.strokes);
         const imageSet = new Set(selection.images);
         if (strokeSet.size) {
@@ -1174,15 +1175,8 @@
         }
         if (imageSet.size) {
           data.images = data.images.filter((img) => !imageSet.has(img));
-          for (const img of imageSet) {
-            imagesHandle.removeEntry(img.file).catch(showError);
-            const cached = imageCache.get(img.id);
-            if (cached) URL.revokeObjectURL(cached.url);
-            imageCache.delete(img.id);
-          }
         }
         selection = null;
-        redoStrokes.length = 0;
         updateHistoryControls();
         drawScene();
         scheduleSave();
@@ -1510,11 +1504,31 @@
         const points = stroke.points;
         if (!points || !points.length) return;
         c.save();
-        if (stroke.tool === "highlighter") c.globalAlpha = stroke.alpha ?? 0.34;
         c.strokeStyle = stroke.color;
         c.fillStyle = stroke.color;
         c.lineCap = "round"; c.lineJoin = "round";
         const base = stroke.size;
+        if (stroke.tool === "highlighter") {
+          c.globalCompositeOperation = "multiply";
+          c.globalAlpha = stroke.alpha ?? 0.5;
+          c.lineWidth = base;
+          c.beginPath();
+          if (points.length === 1) {
+            c.arc(points[0].x, points[0].y, base / 2, 0, Math.PI * 2);
+            c.fill();
+          } else {
+            c.moveTo(points[0].x, points[0].y);
+            for (let i = 0; i < points.length - 1; i++) {
+              const b = points[i + 1];
+              const next = points[i + 2] || b;
+              if (i === points.length - 2) c.lineTo(b.x, b.y);
+              else c.quadraticCurveTo(b.x, b.y, (b.x + next.x) / 2, (b.y + next.y) / 2);
+            }
+            c.stroke();
+          }
+          c.restore();
+          return;
+        }
         if (stroke.tool === "line" && points.length >= 2) {
           c.lineWidth = base * 0.65;
           c.beginPath();
@@ -1525,9 +1539,8 @@
           return;
         }
         if (points.length === 1) {
-          const r = stroke.tool === "highlighter" ? base / 2 : base * points[0].p / 2;
           c.beginPath();
-          c.arc(points[0].x, points[0].y, r, 0, Math.PI * 2);
+          c.arc(points[0].x, points[0].y, base * points[0].p / 2, 0, Math.PI * 2);
           c.fill();
           c.restore();
           return;
@@ -1536,7 +1549,7 @@
           const a = points[i], b = points[i + 1];
           const next = points[i + 2] || b;
           const midX = (b.x + next.x) / 2, midY = (b.y + next.y) / 2;
-          c.lineWidth = stroke.tool === "highlighter" ? base : base * ((a.p + b.p) / 2);
+          c.lineWidth = base * ((a.p + b.p) / 2);
           c.beginPath(); c.moveTo(a.x, a.y);
           if (i === points.length - 2) c.lineTo(b.x, b.y);
           else c.quadraticCurveTo(b.x, b.y, midX, midY);
@@ -1625,22 +1638,37 @@
         renderSideDock();
         drawScene();
       }
+      function cloneSceneState() {
+        return structuredClone({ strokes: data.strokes, images: data.images });
+      }
+      function pushUndoSnapshot(snapshot = cloneSceneState()) {
+        undoStack.push(snapshot);
+        if (undoStack.length > 60) undoStack.shift();
+        redoStack.length = 0;
+        updateHistoryControls();
+      }
       function updateHistoryControls() {
-        $("#undo-button").disabled = data.strokes.length === 0;
-        $("#redo-button").disabled = redoStrokes.length === 0;
+        $("#undo-button").disabled = undoStack.length === 0;
+        $("#redo-button").disabled = redoStack.length === 0;
       }
       function undoStroke() {
-        const stroke = data.strokes.pop();
-        if (!stroke) return;
-        redoStrokes.push(stroke);
+        const prev = undoStack.pop();
+        if (!prev) return;
+        redoStack.push(cloneSceneState());
+        data.strokes = prev.strokes;
+        data.images = prev.images;
+        selection = null;
         updateHistoryControls();
         drawScene();
         scheduleSave();
       }
       function redoStroke() {
-        const stroke = redoStrokes.pop();
-        if (!stroke) return;
-        data.strokes.push(stroke);
+        const next = redoStack.pop();
+        if (!next) return;
+        undoStack.push(cloneSceneState());
+        data.strokes = next.strokes;
+        data.images = next.images;
+        selection = null;
         updateHistoryControls();
         drawScene();
         scheduleSave();
@@ -1708,17 +1736,9 @@
           point.y >= item.y - radius && point.y <= item.y + item.height + radius);
         if (erasedImages.length) {
           data.images = data.images.filter((item) => !erasedImages.includes(item));
-          for (const image of erasedImages) {
-            imagesHandle.removeEntry(image.file).catch(showError);
-            const cached = imageCache.get(image.id);
-            if (cached) URL.revokeObjectURL(cached.url);
-            imageCache.delete(image.id);
-          }
         }
         const changed = erasedStroke || oldImageCount !== data.images.length;
         if (changed) {
-          redoStrokes.length = 0;
-          updateHistoryControls();
           drawScene();
           scheduleSave();
         }
@@ -1757,13 +1777,15 @@
           else {
             canvas.setPointerCapture(event.pointerId);
             if (toolMode === "eraser") {
-              pointers.set(event.pointerId, { ...entry, erasing: true });
-              eraseAt(entry.point);
+              const preEraseSnapshot = cloneSceneState();
+              const erasedAny = eraseAt(entry.point);
+              if (erasedAny) pushUndoSnapshot(preEraseSnapshot);
+              pointers.set(event.pointerId, { ...entry, erasing: true, preEraseSnapshot, erasedAny });
             } else if (toolMode === "lasso") {
               const world = worldPoint(entry.point);
               const b = selection && selection.bounds;
               if (b && world.x >= b.minX && world.x <= b.maxX && world.y >= b.minY && world.y <= b.maxY) {
-                pointers.set(event.pointerId, { ...entry, draggingSelection: true, lastWorld: world, moved: false });
+                pointers.set(event.pointerId, { ...entry, draggingSelection: true, lastWorld: world, moved: false, preMoveSnapshot: cloneSceneState() });
               } else {
                 selection = null;
                 activeLasso = [world];
@@ -1810,7 +1832,10 @@
           pointers.set(event.pointerId, { ...entry, point });
           drawScene();
         } else if (entry.erasing && (event.pointerType === "pen" || event.pointerType === "mouse")) {
-          eraseAt(point);
+          if (eraseAt(point) && !entry.erasedAny) {
+            entry.erasedAny = true;
+            pushUndoSnapshot(entry.preEraseSnapshot);
+          }
         } else if (entry.draggingSelection && selection && (event.pointerType === "pen" || event.pointerType === "mouse")) {
           const next = worldPoint(point);
           const dx = next.x - entry.lastWorld.x, dy = next.y - entry.lastWorld.y;
@@ -1856,10 +1881,13 @@
         const entry = pointers.get(event.pointerId);
         if (entry && entry.lasering) activeLaserTrail = null;
         if (entry && entry.lassoing) finalizeLasso();
-        if (entry && entry.draggingSelection && entry.moved) scheduleSave();
+        if (entry && entry.draggingSelection && entry.moved) {
+          pushUndoSnapshot(entry.preMoveSnapshot);
+          scheduleSave();
+        }
         if (activeStroke && entry && entry.type !== "touch") {
+          pushUndoSnapshot();
           data.strokes.push(activeStroke);
-          redoStrokes.length = 0;
           activeStroke = null;
           updateHistoryControls();
           scheduleSave();
@@ -1892,13 +1920,13 @@
         await image.decode();
         const maxSize = 520, scale = Math.min(1, maxSize / Math.max(image.naturalWidth, image.naturalHeight));
         const point = worldPoint(screenPoint || { x: canvas.clientWidth / 2, y: canvas.clientHeight / 2 });
+        pushUndoSnapshot();
         data.images.push({
           id, file: filename, name: file.name,
           order: nextLayerOrder(),
           x: point.x, y: point.y,
           width: image.naturalWidth * scale, height: image.naturalHeight * scale
         });
-        redoStrokes.length = 0;
         updateHistoryControls();
         imageCache.set(id, { image, url });
         drawScene();
@@ -2010,25 +2038,36 @@
         drawScene();
         scheduleSave();
       });
+      function openSwatchColorPicker(key, index) {
+        editingSwatch = { key, index };
+        const input = $("#swatch-color-input");
+        input.value = palettes[key][index];
+        if (typeof input.showPicker === "function") {
+          try { input.showPicker(); return; } catch {}
+        }
+        input.click();
+      }
       document.querySelectorAll(".color-swatch").forEach((btn) => {
         const index = Number(btn.dataset.swatch);
+        let lastClickAt = 0;
         btn.addEventListener("click", () => {
           const key = activePaletteKey();
           if (!key) return;
+          const now = performance.now();
+          const isDouble = now - lastClickAt < 380;
+          lastClickAt = now;
           if (key === "highlighter") palettes.highlighterIndex = index;
           else palettes.penIndex = index;
           savePalettes();
           renderSideDock();
           updateBrushCursor();
+          if (isDouble) openSwatchColorPicker(key, index);
         });
         btn.addEventListener("dblclick", (event) => {
           event.preventDefault();
           const key = activePaletteKey();
           if (!key) return;
-          editingSwatch = { key, index };
-          const input = $("#swatch-color-input");
-          input.value = palettes[key][index];
-          input.click();
+          openSwatchColorPicker(key, index);
         });
       });
       $("#swatch-color-input").addEventListener("input", (event) => {

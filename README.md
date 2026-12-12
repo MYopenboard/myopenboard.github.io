@@ -18,7 +18,7 @@
 - **Hand-Drawn Sketchbook Interface**: Warm dotted paper aesthetic, ink-outlined controls, SVG hand-drawn icons, and unified `Caveat` handwriting typography.
 - **Drawing & Presentation Tools**:
   - **Pen (`P`)**: Pressure-sensitive freehand drawing (supports mouse and stylus).
-  - **Highlight (`H`)**: Semi-transparent broad marker strokes.
+  - **Highlight (`H`)**: Colors the paper background underneath ink using multiply blending without obscuring pen strokes.
   - **Line (`L`)**: Straight lines (hold `Shift` to snap to 45° angles).
   - **Eraser (`E`)**: Erases stroke segments and touched images, with a true-to-size cursor independent of zoom.
   - **Lasso (`O`)**: Freehand selection loop to select strokes and images, drag to move them, or press `Delete`/`Backspace` to remove them (`Esc` to deselect).
@@ -40,7 +40,7 @@
   - Zoom (`Ctrl`/`Cmd` + wheel, pinch-to-zoom, or `+`/`-` toolbar buttons).
   - Reassignable sheet center (`Set center` with confirmation) and `Center` reset button.
   - Drag & drop or paste (`Ctrl`/`Cmd` + `V`) images directly onto the canvas.
-  - Undo / Redo (`Ctrl`/`Cmd` + `Z`, `Ctrl`/`Cmd` + `Y` or `Ctrl`/`Cmd` + `Shift` + `Z`).
+  - Full Undo / Redo (`Ctrl`/`Cmd` + `Z`, `Ctrl`/`Cmd` + `Y` or `Ctrl`/`Cmd` + `Shift` + `Z`) across drawing, erasing, lasso moves/deletions, and added images.
 - **Offline PDF Export**:
   - Export any project folder directly from its card in the home menu (`Export PDF`), generated completely offline in the browser.
 
