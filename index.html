@@ -1516,14 +1516,20 @@
           if (points.length === 1) {
             c.arc(points[0].x, points[0].y, base / 2, 0, Math.PI * 2);
             c.fill();
+          } else if (points.length === 2) {
+            c.moveTo(points[0].x, points[0].y);
+            c.lineTo(points[1].x, points[1].y);
+            c.stroke();
           } else {
             c.moveTo(points[0].x, points[0].y);
-            for (let i = 0; i < points.length - 1; i++) {
-              const b = points[i + 1];
-              const next = points[i + 2] || b;
-              if (i === points.length - 2) c.lineTo(b.x, b.y);
-              else c.quadraticCurveTo(b.x, b.y, (b.x + next.x) / 2, (b.y + next.y) / 2);
+            const firstMidX = (points[0].x + points[1].x) / 2;
+            const firstMidY = (points[0].y + points[1].y) / 2;
+            c.lineTo(firstMidX, firstMidY);
+            for (let i = 1; i < points.length - 1; i++) {
+              const ctrl = points[i], next = points[i + 1];
+              c.quadraticCurveTo(ctrl.x, ctrl.y, (ctrl.x + next.x) / 2, (ctrl.y + next.y) / 2);
             }
+            c.lineTo(points[points.length - 1].x, points[points.length - 1].y);
             c.stroke();
           }
           c.restore();
@@ -1545,16 +1551,39 @@
           c.restore();
           return;
         }
-        for (let i = 0; i < points.length - 1; i++) {
-          const a = points[i], b = points[i + 1];
-          const next = points[i + 2] || b;
-          const midX = (b.x + next.x) / 2, midY = (b.y + next.y) / 2;
-          c.lineWidth = base * ((a.p + b.p) / 2);
-          c.beginPath(); c.moveTo(a.x, a.y);
-          if (i === points.length - 2) c.lineTo(b.x, b.y);
-          else c.quadraticCurveTo(b.x, b.y, midX, midY);
+        if (points.length === 2) {
+          c.lineWidth = base * ((points[0].p + points[1].p) / 2);
+          c.beginPath();
+          c.moveTo(points[0].x, points[0].y);
+          c.lineTo(points[1].x, points[1].y);
           c.stroke();
+          c.restore();
+          return;
         }
+        let prevX = (points[0].x + points[1].x) / 2;
+        let prevY = (points[0].y + points[1].y) / 2;
+        c.lineWidth = base * points[0].p;
+        c.beginPath();
+        c.moveTo(points[0].x, points[0].y);
+        c.lineTo(prevX, prevY);
+        c.stroke();
+        for (let i = 1; i < points.length - 1; i++) {
+          const ctrl = points[i], next = points[i + 1];
+          const midX = (ctrl.x + next.x) / 2, midY = (ctrl.y + next.y) / 2;
+          c.lineWidth = base * ctrl.p;
+          c.beginPath();
+          c.moveTo(prevX, prevY);
+          c.quadraticCurveTo(ctrl.x, ctrl.y, midX, midY);
+          c.stroke();
+          prevX = midX;
+          prevY = midY;
+        }
+        const last = points[points.length - 1];
+        c.lineWidth = base * last.p;
+        c.beginPath();
+        c.moveTo(prevX, prevY);
+        c.lineTo(last.x, last.y);
+        c.stroke();
         c.restore();
       }
       function localPoint(event) {
@@ -1683,7 +1712,6 @@
       function eraseAt(screenPoint) {
         const point = worldPoint(screenPoint);
         const radius = toolSizes.eraser / (2 * camera.zoom);
-        const oldImageCount = data.images.length;
         let erasedStroke = false;
         const remainingStrokes = [];
         for (const stroke of data.strokes) {
@@ -1731,18 +1759,11 @@
           if (fragment) remainingStrokes.push({ ...stroke, points: fragment });
         }
         data.strokes = remainingStrokes;
-        const erasedImages = data.images.filter((item) =>
-          point.x >= item.x - radius && point.x <= item.x + item.width + radius &&
-          point.y >= item.y - radius && point.y <= item.y + item.height + radius);
-        if (erasedImages.length) {
-          data.images = data.images.filter((item) => !erasedImages.includes(item));
-        }
-        const changed = erasedStroke || oldImageCount !== data.images.length;
-        if (changed) {
+        if (erasedStroke) {
           drawScene();
           scheduleSave();
         }
-        return changed;
+        return erasedStroke;
       }
       function pointerDown(event) {
         event.preventDefault();
@@ -1871,8 +1892,18 @@
             }
             activeStroke.points[1] = { ...target, p: 0.65 };
           } else {
-            const pressure = event.pointerType === "pen" ? (event.pressure || 0.5) : 0.5;
-            activeStroke.points.push({ ...next, p: Math.max(0.08, pressure) });
+            const samples = typeof event.getCoalescedEvents === "function" ? event.getCoalescedEvents() : [event];
+            const minStep = 1.5 / camera.zoom;
+            for (const sample of samples) {
+              const raw = worldPoint(localPoint(sample));
+              const prev = activeStroke.points[activeStroke.points.length - 1];
+              if (Math.hypot(raw.x - prev.x, raw.y - prev.y) < minStep) continue;
+              const rawP = sample.pointerType === "pen" ? (sample.pressure || 0.5) : 0.5;
+              const p = Math.max(0.08, prev.p * 0.45 + rawP * 0.55);
+              const sx = prev.x * 0.25 + raw.x * 0.75;
+              const sy = prev.y * 0.25 + raw.y * 0.75;
+              activeStroke.points.push({ x: sx, y: sy, p });
+            }
           }
           drawScene();
         }

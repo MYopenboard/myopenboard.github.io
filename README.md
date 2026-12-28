@@ -20,7 +20,7 @@
   - **Pen (`P`)**: Pressure-sensitive freehand drawing (supports mouse and stylus).
   - **Highlight (`H`)**: Colors the paper background underneath ink using multiply blending without obscuring pen strokes.
   - **Line (`L`)**: Straight lines (hold `Shift` to snap to 45° angles).
-  - **Eraser (`E`)**: Erases stroke segments and touched images, with a true-to-size cursor independent of zoom.
+  - **Eraser (`E`)**: Erases stroke segments with a true-to-size cursor independent of zoom (images are protected from the eraser and can be removed with Lasso + `Delete`).
   - **Lasso (`O`)**: Freehand selection loop to select strokes and images, drag to move them, or press `Delete`/`Backspace` to remove them (`Esc` to deselect).
   - **Laser (`S`)**: Temporary glowing pointer trail that fades out automatically without modifying your board.
   - **Pin (`B`)**: Place coordinate bookmarks on the canvas.
