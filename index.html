@@ -1490,15 +1490,21 @@
         });
       }
       function drawGrid(width, height) {
+        if (camera.zoom <= 0.45) return;
+        const alpha = Math.min(1, (camera.zoom - 0.45) / 0.45);
         const step = 32, left = -camera.x / camera.zoom, top = -camera.y / camera.zoom;
         const right = left + width / camera.zoom, bottom = top + height / camera.zoom;
         const startX = Math.floor(left / step) * step, startY = Math.floor(top / step) * step;
-        ctx.fillStyle = "#d9d8d2";
+        const dotRadius = 1.15;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = "#c9c5ba";
         for (let x = startX; x <= right; x += step) {
           for (let y = startY; y <= bottom; y += step) {
-            ctx.beginPath(); ctx.arc(x, y, 0.8 / camera.zoom, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(x, y, dotRadius, 0, Math.PI * 2); ctx.fill();
           }
         }
+        ctx.restore();
       }
       function drawStroke(stroke, c = ctx) {
         const points = stroke.points;
